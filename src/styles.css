@@ -419,7 +419,6 @@ button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 .signin-sub { margin: 4px 0 0; font-size: 17px; }
 .signin-form { width: 100%; text-align: left; margin-top: 12px; }
 .signin-sent { margin: 0 0 16px; font-size: 17px; text-align: center; }
-.signin-note { margin: 16px 0 0; font-size: 15px; color: var(--ink-soft); }
 .signin-more { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
 
 /* Text field: card fill, line border, 52 high. Error: clay border and a clay line of help. */

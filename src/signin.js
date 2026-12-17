@@ -15,8 +15,8 @@ export function renderSignin({ stage, email = '', error = '', working = '', wait
       <p class="signin-sent" id="signin-sent">We sent a code to <strong>${esc(email)}</strong>. It can take a minute to arrive.</p>
       <label class="field-label" for="signin-code">Code from the email</label>
       <input class="field field-code${error ? ' has-error' : ''}" id="signin-code" name="code"
-        type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6"
-        placeholder="6 digits" aria-describedby="signin-error">
+        type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8"
+        placeholder="Code" aria-describedby="signin-error">
       ${err}
       <button class="btn-primary btn-wide" id="signin-verify" type="submit" ${working ? 'disabled' : ''}>
         ${working === 'verify' ? `${spinner}Signing in` : 'Sign in'}</button>
@@ -44,6 +44,5 @@ export function renderSignin({ stage, email = '', error = '', working = '', wait
       <p class="signin-sub">Your home, in one place.</p>
       <div class="divider">${divider()}</div>
       <form class="signin-form" id="signin-form" novalidate>${form}</form>
-      <p class="signin-note">Only this family can sign in.</p>
     </div>`;
 }

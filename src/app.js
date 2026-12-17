@@ -199,8 +199,8 @@ async function doVerify() {
   const s = state.signin;
   if (SAMPLE) return;
   const code = (document.getElementById('signin-code')?.value || '').replace(/\D/g, '');
-  if (code.length !== 6) {
-    s.error = 'The code has 6 digits.';
+  if (code.length < 6 || code.length > 8) {
+    s.error = 'Type the whole code from the email.';
     render();
     return;
   }
