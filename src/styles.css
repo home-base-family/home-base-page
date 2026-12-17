@@ -679,7 +679,6 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .thread-meta { font-size: var(--fs-xs); color: var(--ink-soft); }
 .thread-text { margin: 0; font-size: var(--fs-md); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .thread-stuck { margin: 0; font-size: var(--fs-sm); color: var(--clay); }
-.thread-note { margin: 12px 2px 0; font-size: var(--fs-xs); color: var(--ink-soft); text-wrap: pretty; }
 .threads-done-toggle { align-self: center; }
 
 /* Moves on a card: small secondary buttons, side by side, 48 high, 8 apart. */

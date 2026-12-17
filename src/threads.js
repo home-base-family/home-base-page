@@ -1,8 +1,8 @@
 // Threads (reference 2C), with the "Do it now" button on top for Stage 4a.
 // The button starts my own Claude run (fire function); its state comes from
 // presses_shown. Below it the three threads: real cards from thread_cards.
-// A parent changes cards only in their own thread or Shared; posting is open
-// (migration 16). Done cards fold away under one line.
+// Either parent changes and posts cards in any thread (A2, migration 17). Done cards
+// fold away under one line.
 import { emptyOrnament } from './ornaments/empty.js';
 import { esc, header, quietState } from './ui.js';
 import { sensitiveNumberKind, sensitiveMessage } from './sensitive.js';
@@ -69,10 +69,10 @@ function runPanel({ press, wait, runsToday, run }) {
     </section>`;
 }
 
-function cardHtml(c, { me, other, canChange, stuckFor, cardWorking, stuckError, whenOf }) {
+function cardHtml(c, { me, other, stuckFor, cardWorking, stuckError, whenOf }) {
   const [label, cls] = TAG[c.state] || [c.state, 'tag-sand'];
   let actions = '';
-  if (canChange && stuckFor === c.id) {
+  if (stuckFor === c.id) {
     actions = `
       <form class="stuck-form" id="stuck-form-${esc(c.id)}" data-stuck-card="${esc(c.id)}" novalidate>
         <label class="field-label" for="stuck-reason">Why is it stuck?</label>
@@ -83,7 +83,7 @@ function cardHtml(c, { me, other, canChange, stuckFor, cardWorking, stuckError, 
           <button class="btn-primary btn-small" id="stuck-save" type="submit">Save</button>
         </div>
       </form>`;
-  } else if (canChange) {
+  } else {
     const moves = MOVES[c.state] || [];
     actions = `<div class="card-actions card-actions-${moves.length}">${moves.map(([to, text]) =>
       `<button class="btn-secondary btn-small" id="card-${esc(c.id)}-${to.replace(' ', '-')}" type="button"
@@ -105,11 +105,10 @@ export function renderThreads(v) {
   const { tab, tabs, me, other, cards, showDone } = v;
   const tabButtons = tabs.map((t) => `
     <button class="seg" id="threads-tab-${t.id}" type="button" data-thread-tab="${t.id}" aria-pressed="${tab === t.id}">${esc(t.label)}</button>`).join('');
-  const canChange = tab === me.space || tab === 'shared';
   const inTab = (cards || []).filter((c) => c.thread === tab);
   const open = inTab.filter((c) => c.state !== 'done');
   const done = inTab.filter((c) => c.state === 'done');
-  const opts = { me, other, canChange, stuckFor: v.stuckFor, cardWorking: v.cardWorking, stuckError: v.stuckError, whenOf: v.whenOf };
+  const opts = { me, other, stuckFor: v.stuckFor, cardWorking: v.cardWorking, stuckError: v.stuckError, whenOf: v.whenOf };
 
   let body;
   if (!cards) {
@@ -126,8 +125,6 @@ export function renderThreads(v) {
   }
 
   const whose = tab === 'shared' ? 'Shared' : tab === me.space ? 'your thread' : `${other.name}’s thread`;
-  const readOnly = canChange ? '' : `
-    <p class="thread-note" id="threads-read-only">You can read and post here. Only ${esc(other.name)} or ${esc(other.name)}’s Claude moves these&nbsp;cards.</p>`;
   const post = `
     <form class="post-form" id="post-form" novalidate>
       <label class="field-label" for="post-text">Post to ${esc(whose)}</label>
@@ -140,7 +137,6 @@ export function renderThreads(v) {
   return `${header({ id: 'threads', title: 'Threads' })}
     ${runPanel(v)}
     <div class="segs" role="group" aria-label="Whose thread">${tabButtons}</div>
-    ${readOnly}
     <div class="thread-list" id="thread-list">${body}</div>
     ${post}`;
 }

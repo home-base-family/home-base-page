@@ -718,7 +718,7 @@ async function doPress() {
 // ---------- Thread cards: change and post ----------
 
 function cardMessage(err) {
-  if (err.kind === 'not_allowed') return 'Only the thread’s own parent, or their Claude, moves a card there.';
+  if (err.kind === 'not_allowed') return 'That change was not saved. Pull the app closed and open it again.';
   return api ? api.plainError(err, 'change') : 'That change was not saved. Try again.';
 }
 

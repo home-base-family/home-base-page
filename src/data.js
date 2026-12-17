@@ -216,9 +216,9 @@ export function pressError(err) {
   return 'The Home Base server did not answer. Try again in a minute.';
 }
 
-// Change a card's state (asked, picked up, done, stuck with a reason). The database
-// allows it only in my own thread or Shared (migration 16): a refused change touches
-// no row, so no row back means refused.
+// Change a card's state (asked, picked up, done, stuck with a reason), in any thread
+// (A2, migration 17). A change the database refuses touches no row, so no row back
+// means refused.
 export async function changeCard(id, patch) {
   const { data, error } = await db.from('thread_cards').update(patch).eq('id', id).select(CARD_FIELDS);
   if (error) throw error;
@@ -226,7 +226,7 @@ export async function changeCard(id, patch) {
   return data[0];
 }
 
-// Post a card into any thread (posting is open, migration 16). The database stamps
+// Post a card into any thread (posting is open, migrations 16 and 17). The database stamps
 // it as me, via the page, whatever is sent.
 export async function postCard(thread, body, space) {
   const { data, error } = await db.from('thread_cards')
