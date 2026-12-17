@@ -70,21 +70,60 @@ export function sampleItems(today) {
 export const SAMPLE_STATUS = 'WhatsApp can’t be read. Tap to see why.';
 
 // Threads (reference 2C). Real threads arrive with Claude's runs (Stage 4).
-export const SAMPLE_THREADS = {
-  zainab: [
-    { id: 't1', state: 'asked', title: 'Pediatrician checkup times', body: 'Left a message with the front desk at 9:00 AM.' },
-    { id: 't2', state: 'done', title: 'Water bill paid', body: 'Paid this morning. Receipt is in the email.' },
-  ],
-  hussain: [
-    { id: 't3', state: 'picked up', title: 'Garage door sensor', body: 'Hussain will look at it on Saturday.' },
-  ],
-  shared: [
-    { id: 't4', state: 'picked up', title: 'Preschool carpool schedule', body: 'Another parent is driving this Friday morning.' },
-    { id: 't5', state: 'asked', title: 'Weekend family dinner', body: 'Sent menu ideas; waiting for a reply.' },
-    { id: 't6', state: 'stuck', title: 'Kitchen sink repair', body: 'The plumber is waiting on a replacement part.' },
-    { id: 't7', state: 'done', title: 'Winter boots for Child 1', body: 'Delivered to the front porch.' },
-  ],
-};
+// Thread cards in the real shape (thread_cards). Times are minutes before now.
+// Zainab is the sample's signed-in parent, so her thread and Shared can be changed,
+// Hussain's can only be read and posted to.
+const CARDS = [
+  ['t1', 'zainab', 'zainab', 'claude', 'asked', 'Pediatrician checkup times: left a message with the front desk at 9:00 AM. Waiting for them to call back.', 50],
+  ['t2', 'zainab', 'zainab', 'run', 'done', 'Press 3 received. You typed: "Look at the school email." Open cards in your thread: 1.', 140],
+  ['t3', 'hussain', 'hussain', 'duet', 'picked up', 'Garage door sensor: Hussain will look at it on Saturday.', 300],
+  ['t4', 'shared', 'hussain', 'claude', 'picked up', 'Preschool carpool schedule: another parent is driving this Friday morning.', 80],
+  ['t5', 'shared', 'zainab', 'page', 'asked', 'Weekend family dinner: sent menu ideas, waiting for a reply.', 200],
+  ['t6', 'shared', 'zainab', 'claude', 'stuck', 'Kitchen sink repair: the plumber is booked.', 900],
+  ['t7', 'shared', 'hussain', 'run', 'done', 'Winter boots for Child 1 were delivered to the front porch.', 1500],
+];
+export function sampleCards(now = Date.now()) {
+  return CARDS.map(([id, thread, author_person, author_via, state, body, mins]) => ({
+    id, thread, author_person, author_via, state, body, item_id: null, run_id: null,
+    stuck_reason: state === 'stuck' ? 'Waiting on a replacement part.' : null,
+    created_at: new Date(now - mins * 60000).toISOString(), updated_at: new Date(now - mins * 60000).toISOString(),
+  }));
+}
+
+// Presses for the sample looks of the "Do it now" button, newest first.
+// Each is shaped like a presses_shown row. Times are seconds before now.
+function press(id, secs, outcome, shown, extra = {}, now = Date.now()) {
+  const at = (s) => new Date(now - s * 1000).toISOString();
+  return {
+    fire_id: id, person: 'zainab', pressed_by: 'zainab', pressed_at: at(secs), button: 'Do it now',
+    outcome, shown_status: shown, shown_reason: null, session_url: outcome === 'started' ? 'https://claude.ai/code/cse_sample' : null,
+    run_id: null, run_started_at: null, run_finished_at: null, run_summary: null,
+    ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, typeof v === 'number' && k.endsWith('_at') ? at(v) : v])),
+  };
+}
+export function samplePresses(look, now = Date.now()) {
+  const earlier = [press(3, 7200, 'started', 'done', { run_started_at: 7180, run_finished_at: 7150, run_summary: 'Press 3 recorded and repeated on the thread.' }, now),
+    press(2, 9000, 'started', 'done', { run_started_at: 8980, run_finished_at: 8950, run_summary: 'Press 2 recorded and repeated on the thread.' }, now)];
+  switch (look) {
+    case 'threads-wait': return [press(4, 20, 'started', 'started', {}, now), ...earlier];
+    case 'threads-running': return [press(4, 120, 'started', 'running', { run_started_at: 100 }, now), ...earlier];
+    case 'threads-failed': return [press(4, 600, 'failed', 'failed', {
+      shown_reason: 'Claude’s hourly limit for runs is reached. Try again in 1200 seconds.' }, now), ...earlier];
+    case 'threads-gaveup': return [press(4, 1800, 'started', 'running', { run_started_at: 1790 }, now), ...earlier];
+    case 'threads-other': return [];
+    default: return earlier;
+  }
+}
+
+// A pretend press in the sample: each read moves it one step on, as polling would
+// see a real run: started, then running, then done (with its card on my thread).
+export function sampleAdvance(p, now = Date.now()) {
+  if (p.shown_status === 'started') return { ...p, shown_status: 'running', run_started_at: new Date(now).toISOString() };
+  if (p.shown_status === 'running') {
+    return { ...p, shown_status: 'done', run_finished_at: new Date(now).toISOString(), run_summary: `Press ${p.fire_id} recorded and repeated on the thread.` };
+  }
+  return p;
+}
 
 // Purchase options (reference 3F) for s1. Real options arrive with Claude's runs.
 export const SAMPLE_OPTIONS = {

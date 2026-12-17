@@ -11,14 +11,16 @@ import { renderToday, computeLists } from './today.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
 import { renderAreas, renderArea } from './areas.js';
-import { renderThreads } from './threads.js';
+import { renderThreads, cardTextError } from './threads.js';
+import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
 import { renderMore } from './more.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
 import { isOpen } from './ui.js';
 import {
-  SAMPLE_PERSON, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_THREADS, SAMPLE_OPTIONS,
+  SAMPLE_PERSON, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
+  sampleCards, samplePresses, sampleAdvance,
 } from './sample.js';
 
 const SAMPLE = new URLSearchParams(location.search).has('sample');
@@ -37,6 +39,11 @@ const LOOKS = [
   { id: 'area-kids', label: 'Kids opened' },
   { id: 'area-home', label: 'Home opened' },
   { id: 'threads', label: 'Threads' },
+  { id: 'threads-wait', label: 'Just pressed' },
+  { id: 'threads-running', label: 'Run running' },
+  { id: 'threads-failed', label: 'Run failed' },
+  { id: 'threads-gaveup', label: 'Didn’t finish' },
+  { id: 'threads-other', label: 'Hussain’s thread' },
   { id: 'more', label: 'More' },
   { id: 'calls', label: 'Calls' },
   { id: 'errands', label: 'Errands' },
@@ -71,11 +78,18 @@ const state = {
   task: null,                   // { id, working, error }
   listWorking: '',              // item id whose Done box is saving
   add: null,                    // the Add sheet's state
+  cards: null,                  // thread cards, all three threads, newest first (null: could not read)
+  presses: [],                  // my presses, newest first, as presses_shown shows them
+  run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+  thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
+  threadsLook: 'threads',       // sample only: which Threads look is shown
   loadedAt: 0,
   signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
 };
 let api = null;                 // data.js, loaded only outside the sample
 let resendTimer = null;
+let pollTimer = null;           // the 5-second re-read of a live press
+let waitTimer = null;           // the one-minute countdown on the button
 
 // ---------- Small helpers ----------
 
@@ -118,6 +132,31 @@ function timeOf(iso) {
 
 function localDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+
+// ---------- Runs and threads: what the Threads screen needs ----------
+
+const dateOf = (iso) => (api ? api.householdDateOf(iso) : localDate(new Date(iso)));
+function whenOf(iso) {
+  if (dateOf(iso) === state.today) return timeOf(iso);
+  const tz = api ? { timeZone: 'America/New_York' } : {};
+  return `${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...tz }).format(new Date(iso))}, ${timeOf(iso)}`;
+}
+function currentWait(now = Date.now()) {
+  const r = state.run;
+  const refusedLeft = r.refusedWait ? Math.max(0, Math.ceil(r.refusedWait - (now - r.refusedAt) / 1000)) : 0;
+  return waitSeconds(state.presses, now, refusedLeft);
+}
+function threadsView(r, tabs) {
+  const p = latest(state.presses);
+  const d = describe(p, timeOf);
+  return {
+    tab: r.tab || me().space, tabs, me: me(), other: other(), cards: state.cards, showDone: !!r.showDone,
+    press: d && { ...d, url: p.session_url && /^https:\/\/claude\.ai\/code\//.test(p.session_url) ? p.session_url : '' },
+    wait: currentWait(), runsToday: runsToday(state.presses, state.today, dateOf), run: state.run,
+    ...state.thr, whenOf,
+  };
 }
 
 // ---------- Shell and rendering ----------
@@ -188,7 +227,7 @@ function renderRoute() {
     }
     case 'threads': {
       const tabs = [me(), other()].map((p) => ({ id: p.space, label: p.name })).concat([{ id: 'shared', label: 'Shared' }]);
-      return { html: renderThreads({ tab: r.tab || me().space, tabs, threads: SAMPLE ? SAMPLE_THREADS : null }) };
+      return { html: renderThreads(threadsView(r, tabs)) };
     }
     case 'more': {
       const counts = {
@@ -216,7 +255,16 @@ function renderRoute() {
   }
 }
 
+// Keep what was typed in the Threads boxes when the screen is drawn again.
+function keepThreadInputs() {
+  const run = document.getElementById('run-text');
+  if (run) state.run.text = run.value;
+  const post = document.getElementById('post-text');
+  if (post) state.thr.postText = post.value;
+}
+
 function render() {
+  keepThreadInputs();
   const screen = document.getElementById('screen');
   const shellEl = document.getElementById('shell');
   const line = document.getElementById('status-line');
@@ -258,6 +306,7 @@ function currentLook() {
   if (r.name === 'today') return state.look;
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
+  if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
   return r.name;
 }
 
@@ -298,6 +347,11 @@ function loadSample() {
   state.people = SAMPLE_PEOPLE;
   state.areas = SAMPLE_AREAS;
   state.items = sampleItems(state.today).map((i) => (i.closed_at === 'today' ? { ...i, closed_at: new Date().toISOString() } : i));
+  state.cards = sampleCards();
+  state.presses = samplePresses('threads');
+  state.run = { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 };
+  state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
+  state.threadsLook = 'threads';
   state.screen = 'app';
 }
 
@@ -314,7 +368,12 @@ function applySampleLook(look) {
     areas: ['areas', [], { name: 'areas' }],
     'area-kids': ['areas', [{ name: 'areas' }], { name: 'area', area: 'Kids' }],
     'area-home': ['areas', [{ name: 'areas' }], { name: 'area', area: 'Home' }],
-    threads: ['threads', [], { name: 'threads', tab: 'shared' }],
+    threads: ['threads', [], { name: 'threads' }],
+    'threads-wait': ['threads', [], { name: 'threads' }],
+    'threads-running': ['threads', [], { name: 'threads' }],
+    'threads-failed': ['threads', [], { name: 'threads' }],
+    'threads-gaveup': ['threads', [], { name: 'threads' }],
+    'threads-other': ['threads', [], { name: 'threads', tab: 'hussain' }],
     more: ['more', [], { name: 'more' }],
     calls: ['more', [{ name: 'more' }], { name: 'calls' }],
     errands: ['more', [{ name: 'more' }], { name: 'errands' }],
@@ -328,6 +387,7 @@ function applySampleLook(look) {
   } else if (routes[look]) {
     const [tab, stack, route] = routes[look];
     state.tab = tab; state.stack = stack; state.route = route;
+    if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
   } else {
     state.tab = 'today';
     state.route = { name: 'today' };
@@ -348,10 +408,11 @@ async function loadAll({ quiet = false } = {}) {
   try {
     const session = await api.currentSession();
     if (!session) { state.screen = 'signin'; render(); return; }
-    const [person, people, areas, items] = await Promise.all([
-      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(),
+    const [person, people, areas, items, cards] = await Promise.all([
+      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => null),
     ]);
-    Object.assign(state, { person, people, areas, items, today: api.householdToday(), loadedAt: Date.now() });
+    const presses = await api.loadPresses(person.space).catch(() => state.presses);
+    Object.assign(state, { person, people, areas, items, cards, presses, today: api.householdToday(), loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
     if (state.look === 'offline') state.look = 'today';
@@ -365,6 +426,8 @@ async function loadAll({ quiet = false } = {}) {
     toast(api.plainError(err), 'error');
   }
   render();
+  schedulePoll();
+  startWaitTicker();
 }
 
 function startResendWait(seconds = 60) {
@@ -538,6 +601,192 @@ function keepTitle() {
   if (t && state.add) state.add.title = t.value;
 }
 
+// ---------- Do it now: press, re-read, wait ----------
+
+const onThreads = () => state.screen === 'app' && state.route.name === 'threads' && !state.add;
+
+// Redraw only the button's parts, so a box being typed in keeps its focus and text.
+function refreshRunPanel() {
+  if (!onThreads()) return;
+  const tabs = [me(), other()].map((p) => ({ id: p.space, label: p.name })).concat([{ id: 'shared', label: 'Shared' }]);
+  const tpl = document.createElement('template');
+  tpl.innerHTML = renderThreads(threadsView(state.route, tabs));
+  for (const id of ['run-status-box', 'run-count', 'thread-list']) {
+    const now = document.getElementById(id);
+    const next = tpl.content.getElementById(id);
+    if (now && next && now.innerHTML !== next.innerHTML) now.innerHTML = next.innerHTML;
+  }
+  const go = document.getElementById('run-go');
+  const next = tpl.content.getElementById('run-go');
+  if (go && next) { go.innerHTML = next.innerHTML; go.disabled = next.disabled; }
+}
+
+// The one-minute countdown on the button, once a second while it lasts.
+function startWaitTicker() {
+  clearInterval(waitTimer);
+  if (currentWait() <= 0) return;
+  waitTimer = setInterval(() => {
+    if (currentWait() <= 0) clearInterval(waitTimer);
+    refreshRunPanel();
+  }, 1000);
+}
+
+// While my newest press is requested, started or running: read it again every
+// 5 seconds. Paused while the app is in the background; given up after 25 minutes.
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  if (document.visibilityState !== 'visible' || state.screen !== 'app' || !me()) return;
+  if (!isLive(latest(state.presses))) return;
+  pollTimer = setTimeout(pollOnce, POLL_MS);
+}
+
+async function pollOnce() {
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  const before = latest(state.presses);
+  try {
+    if (SAMPLE) {
+      const after = sampleAdvance(before);
+      state.presses = [after, ...state.presses.slice(1)];
+      document.body.dataset.polls = String(Number(document.body.dataset.polls || 0) + 1);
+      if (after.shown_status === 'done' && before.shown_status !== 'done') {
+        state.cards = [{
+          id: `run-${after.fire_id}`, thread: me().space, author_person: me().space, author_via: 'run', state: 'done',
+          body: `Press ${after.fire_id} received. ${after.text_sent ? `You typed: "${after.text_sent}".` : 'You typed nothing.'}`,
+          stuck_reason: null, item_id: null, run_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }, ...state.cards];
+      }
+    } else {
+      state.presses = await api.loadPresses(me().space);
+      const after = latest(state.presses);
+      if (after && before && after.fire_id === before.fire_id && after.shown_status !== before.shown_status) {
+        state.cards = await api.loadThreads().catch(() => state.cards);
+      }
+    }
+  } catch { /* keep the last good state; the next read tries again */ }
+  refreshRunPanel();
+  schedulePoll();
+}
+
+async function doPress() {
+  const r = state.run;
+  if (r.working || currentWait() > 0) return;
+  r.text = document.getElementById('run-text')?.value || '';
+  const text = r.text.trim();
+  r.error = cardTextError(text);
+  if (r.error) { render(); return; }
+  r.working = true;
+  render();
+  try {
+    let out;
+    if (SAMPLE) {
+      await new Promise((res) => setTimeout(res, 400));
+      const id = Math.max(0, ...state.presses.map((p) => p.fire_id)) + 1;
+      state.presses = [{
+        fire_id: id, person: me().space, pressed_by: me().space, pressed_at: new Date().toISOString(), button: BUTTON,
+        outcome: 'started', shown_status: 'started', shown_reason: null, session_url: 'https://claude.ai/code/cse_sample',
+        run_id: null, run_started_at: null, run_finished_at: null, run_summary: null, text_sent: text || null,
+      }, ...state.presses];
+      out = { outcome: 'started' };
+    } else {
+      out = await api.pressNow(BUTTON, text);
+      state.presses = await api.loadPresses(me().space).catch(() => state.presses);
+    }
+    if (out.outcome === 'started') {
+      r.text = '';
+      const box = document.getElementById('run-text');
+      if (box) box.value = '';
+      toast('Started. Your run will write its card on your thread.');
+    } else if (out.outcome === 'refused') {
+      r.refusedWait = out.wait_seconds || 0;
+      r.refusedAt = Date.now();
+      toast(out.reason || 'The press was refused.', 'error');
+    } else {
+      toast(out.reason || 'The run could not be started.', 'error');
+    }
+  } catch (err) {
+    toast(api ? api.pressError(err) : 'The press was not sent. Try again.', 'error');
+    if (api) state.presses = await api.loadPresses(me().space).catch(() => state.presses);
+  }
+  r.working = false;
+  render();
+  schedulePoll();
+  startWaitTicker();
+}
+
+// ---------- Thread cards: change and post ----------
+
+function cardMessage(err) {
+  if (err.kind === 'not_allowed') return 'Only the thread’s own parent, or their Claude, moves a card there.';
+  return api ? api.plainError(err, 'change') : 'That change was not saved. Try again.';
+}
+
+async function moveCard(id, patch) {
+  const t = state.thr;
+  t.cardWorking = id;
+  render();
+  try {
+    const card = SAMPLE
+      ? await new Promise((res) => setTimeout(() => res({ ...state.cards.find((c) => c.id === id), ...patch, updated_at: new Date().toISOString() }), 300))
+      : await api.changeCard(id, patch);
+    state.cards = state.cards.map((c) => (c.id === id ? card : c));
+    t.stuckFor = '';
+    t.stuckError = '';
+    toast(patch.state === 'asked' ? 'Back to asked.' : `Marked ${patch.state}.`);
+  } catch (err) {
+    toast(cardMessage(err), 'error');
+  }
+  t.cardWorking = '';
+  render();
+}
+
+function cardTo(id, to) {
+  if (to === 'stuck') {
+    Object.assign(state.thr, { stuckFor: id, stuckError: '' });
+    render();
+    document.getElementById('stuck-reason')?.focus();
+    return;
+  }
+  moveCard(id, { state: to, stuck_reason: null });
+}
+
+function saveStuck(id) {
+  const reason = (document.getElementById('stuck-reason')?.value || '').trim();
+  const err = !reason ? 'Say what it is waiting on.' : cardTextError(reason);
+  if (err) { state.thr.stuckError = err; render(); document.getElementById('stuck-reason')?.focus(); return; }
+  moveCard(id, { state: 'stuck', stuck_reason: reason });
+}
+
+async function savePost() {
+  const t = state.thr;
+  t.postText = document.getElementById('post-text')?.value || '';
+  const text = t.postText.trim();
+  const thread = state.route.tab || me().space;
+  t.postError = !text ? 'Write something to post.' : cardTextError(text);
+  if (t.postError) { render(); return; }
+  t.postWorking = true;
+  render();
+  try {
+    const card = SAMPLE
+      ? await new Promise((res) => setTimeout(() => res({
+        id: `new-${Date.now()}`, thread, author_person: me().space, author_via: 'page', state: 'asked', body: text,
+        stuck_reason: null, item_id: null, run_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }), 300))
+      : await api.postCard(thread, text, me().space);
+    state.cards = [card, ...(state.cards || [])];
+    t.postText = '';
+    const box = document.getElementById('post-text');
+    if (box) box.value = '';
+    toast(thread === 'shared' ? 'Posted to Shared.' : thread === me().space ? 'Posted to your thread.' : `Posted to ${other().name}’s thread.`);
+  } catch (err) {
+    t.postError = api ? api.plainError(err, 'add') : 'That was not posted. Try again.';
+    toast(t.postError, 'error');
+  }
+  t.postWorking = false;
+  render();
+}
+
 // ---------- Events ----------
 
 function onSubmit(e) {
@@ -546,6 +795,12 @@ function onSubmit(e) {
     if (state.signin.stage === 'code') doVerify(); else doSend();
   } else if (e.target.id === 'add-form') {
     saveAdd();
+  } else if (e.target.id === 'run-form') {
+    doPress();
+  } else if (e.target.id === 'post-form') {
+    savePost();
+  } else if (e.target.dataset.stuckCard) {
+    saveStuck(e.target.dataset.stuckCard);
   }
 }
 
@@ -595,7 +850,15 @@ function onClick(e) {
   if (d.area) { go({ name: 'area', area: d.area }); return; }
   if (d.go) { go({ name: d.go }); return; }
   if (d.whom !== undefined) { state.route = { ...state.route, whom: d.whom }; render(); return; }
-  if (d.threadTab) { state.route = { ...state.route, tab: d.threadTab }; render(); return; }
+  if (d.threadTab) {
+    state.route = { ...state.route, tab: d.threadTab, showDone: false };
+    Object.assign(state.thr, { stuckFor: '', stuckError: '', postError: '' });
+    render();
+    return;
+  }
+  if (d.foldDone) { state.route = { ...state.route, showDone: !state.route.showDone }; render(); return; }
+  if (d.card && d.cardTo) { cardTo(d.card, d.cardTo); return; }
+  if (d.stuckCancel) { Object.assign(state.thr, { stuckFor: '', stuckError: '' }); render(); return; }
   if (d.toggleDone) { toggleDone(d.toggleDone); return; }
   if (d.option !== undefined) { state.route = { ...state.route, chosen: Number(d.option) }; render(); return; }
 
@@ -638,8 +901,11 @@ function onKey(e) {
 
 // Coming back to the app after a while: read the list again quietly, so changes
 // made by the other parent or by Claude show up.
+// A live press: re-read paused while hidden, read once on coming back, then every 5 s.
 function onVisible() {
-  if (SAMPLE || !api || document.visibilityState !== 'visible' || state.screen !== 'app') return;
+  if (document.visibilityState !== 'visible') { clearTimeout(pollTimer); pollTimer = null; return; }
+  if (state.screen === 'app' && me() && isLive(latest(state.presses))) pollOnce();
+  if (SAMPLE || !api || state.screen !== 'app') return;
   if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true });
 }
 

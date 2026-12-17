@@ -157,3 +157,80 @@ export const NOT_NOW = { state: 'later', plate_on: null };
 export function householdTime(iso) {
   return new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
+
+// ---------- Runs and threads (Stage 4a) ----------
+
+const CARD_FIELDS = 'id, thread, author_person, author_via, body, state, stuck_reason, item_id, run_id, created_at, updated_at';
+const PRESS_FIELDS = 'fire_id, person, pressed_by, pressed_at, button, outcome, session_url, '
+  + 'run_id, run_started_at, run_finished_at, run_summary, shown_status, shown_reason';
+
+// All three threads, newest first (any parent reads every thread, D42).
+export async function loadThreads() {
+  const { data, error } = await db.from('thread_cards').select(CARD_FIELDS)
+    .order('created_at', { ascending: false }).limit(300);
+  if (error) throw error;
+  return data;
+}
+
+// My presses from the last 30 hours, newest first, with the status the page shows
+// (presses_shown: a press whose run never began or went silent shows failed).
+export async function loadPresses(space) {
+  const since = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+  const { data, error } = await db.from('presses_shown').select(PRESS_FIELDS)
+    .eq('person', space).gte('pressed_at', since)
+    .order('fire_id', { ascending: false }).limit(100);
+  if (error) throw error;
+  return data;
+}
+
+// Press "Do it now": the fire function checks the sign-in, the one-minute lock and
+// the typed text, then starts my own task. supabase-js sends the sign-in itself.
+// Its answer: { outcome: started | refused | failed, fire_id, reason, wait_seconds, runs_today }.
+export const PRESS_TIMEOUT_MS = 45000;
+export async function pressNow(button, text) {
+  const call = db.functions.invoke('fire', { body: { button, text: text || null } });
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('No answer'), { kind: 'timeout' })), PRESS_TIMEOUT_MS);
+  });
+  let res;
+  try { res = await Promise.race([call, late]); } finally { clearTimeout(timer); }
+  const { data, error } = res;
+  if (!error) return data;
+  if (error.name === 'FunctionsHttpError' && error.context) {
+    let body = {};
+    try { body = await error.context.json(); } catch { /* not JSON */ }
+    throw Object.assign(new Error(body.message || 'The press was refused.'), { kind: 'http', status: error.context.status, code: body.error });
+  }
+  throw Object.assign(new Error(error.message || 'No answer'), { kind: error.name === 'FunctionsRelayError' ? 'relay' : 'fetch' });
+}
+
+// Plain words for a press that did not get an answer.
+export function pressError(err) {
+  if (err.kind === 'timeout') return 'No answer within 45 seconds. The press may still have gone through: wait a moment before pressing again.';
+  if (err.kind === 'http') {
+    if (err.status === 401) return `${err.message} Your press was not sent.`;
+    return err.message;
+  }
+  if (!navigator.onLine || err.kind === 'fetch') return 'Home Base can’t reach the internet right now. Nothing was pressed.';
+  return 'The Home Base server did not answer. Try again in a minute.';
+}
+
+// Change a card's state (asked, picked up, done, stuck with a reason). The database
+// allows it only in my own thread or Shared (migration 16): a refused change touches
+// no row, so no row back means refused.
+export async function changeCard(id, patch) {
+  const { data, error } = await db.from('thread_cards').update(patch).eq('id', id).select(CARD_FIELDS);
+  if (error) throw error;
+  if (!data.length) throw Object.assign(new Error('not allowed'), { kind: 'not_allowed' });
+  return data[0];
+}
+
+// Post a card into any thread (posting is open, migration 16). The database stamps
+// it as me, via the page, whatever is sent.
+export async function postCard(thread, body, space) {
+  const { data, error } = await db.from('thread_cards')
+    .insert({ thread, body, author_person: space, author_via: 'page' }).select(CARD_FIELDS).single();
+  if (error) throw error;
+  return data;
+}
