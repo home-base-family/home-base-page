@@ -1,7 +1,8 @@
 // The number rule (row H21), the same as the database's private.sensitive_number_kind
-// (migration 20261217120000), ported line for line so the page refuses what the
+// (migrations 20261217120000 and 20261217190000), ported line for line so the page refuses what the
 // connector refuses. Returns 'ssn', 'card', 'account' or null.
-// scripts/check_sensitive.mjs compares this against the live database function.
+// scripts/check_number_rule.mjs runs one sample list through this copy, the database
+// trigger and the connector, and fails on any difference.
 
 function luhnOk(digits) {
   let total = 0;
@@ -43,7 +44,7 @@ export function sensitiveNumberKind(t) {
   // Account-style numbers next to a telling word, either side. Tracking, order
   // and confirmation numbers are set aside first.
   const u = t.replace(new RegExp(`${SET_ASIDE}([^a-z0-9]|number|num|nos?|nr)*[a-z]{0,3}[0-9][0-9 -]*`, 'gi'), '$1 #');
-  if (new RegExp(`${KW}${FILLER}[a-z]{0,3}${DIGITS6}`, 'i').test(u)
+  if (new RegExp(`${KW}${FILLER}([a-z]{1,3}[\\s:#.-]?)?${DIGITS6}`, 'i').test(u)
     || new RegExp(`${DIGITS6}([\\s:#.,-]|is|was|the|my|our|your|her|his|for)*${KW}`, 'i').test(u)) {
     return 'account';
   }
