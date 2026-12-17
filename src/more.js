@@ -1,0 +1,36 @@
+// More (reference 3C): three groups with diamond dividers. Only what exists is
+// listed; later stages add their rows (Trips and events, garden, review, time,
+// money, food, settings, system).
+import { icon } from './icons.js';
+import { diamondDivider } from './ornaments/diamond-divider.js';
+import { esc, header } from './ui.js';
+
+function row({ id, iconName, label, count = null, go }) {
+  return `<div class="menu-item">
+    <button class="menu-row" id="more-${id}" type="button" data-go="${go}">
+      <span class="menu-icon">${icon(iconName, { size: 24 })}</span>
+      <span class="menu-label">${esc(label)}</span>
+      ${count != null ? `<span class="count${count ? '' : ' is-zero'}" aria-label="${count} open">${count}</span>` : ''}
+      <span class="menu-chevron">${icon('chevron', { size: 20 })}</span>
+    </button></div>`;
+}
+
+export function renderMore({ person, other, counts }) {
+  return `${header({ id: 'more', title: 'More' })}
+    <div class="menu-group">
+      ${row({ id: 'calls', iconName: 'calls', label: 'Calls', count: counts.calls, go: 'calls' })}
+      ${row({ id: 'errands', iconName: 'errands', label: 'Errands', count: counts.errands, go: 'errands' })}
+      ${row({ id: 'handed', iconName: 'handed', label: `For ${other.name}`, count: counts.handed, go: 'handed' })}
+    </div>
+    <div class="diamond-sep">${diamondDivider()}</div>
+    <div class="menu-group">
+      ${row({ id: 'purchases', iconName: 'purchases', label: 'Things to buy', count: counts.purchases, go: 'purchases' })}
+    </div>
+    <div class="diamond-sep">${diamondDivider()}</div>
+    <div class="menu-group">
+      <div class="menu-item"><div class="menu-row is-static" id="more-signed-in"><span class="menu-icon">${icon('people', { size: 24 })}</span>
+        <span class="menu-label">Signed in as ${esc(person.name)}</span></div></div>
+      <div class="menu-item"><button class="menu-row" id="more-signout" type="button">
+        <span class="menu-icon">${icon('signout', { size: 24 })}</span><span class="menu-label">Sign out</span></button></div>
+    </div>`;
+}

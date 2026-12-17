@@ -34,6 +34,17 @@ export function plainError(err, during) {
     if (/invalid.*email|email.*invalid/i.test(msg)) return 'That doesn’t look like an email address.';
     return 'The code could not be sent. Try again in a minute.';
   }
+  if (during === 'add') {
+    if (/permission|policy|row-level/i.test(msg)) return 'Home Base would not allow that. Sign in again and retry.';
+    if (/area/i.test(msg)) return 'Pick an area.';
+    if (/owner/i.test(msg)) return 'Every open item needs an owner: Hussain or Zainab.';
+    return 'That was not saved. Try again.';
+  }
+  if (during === 'change') {
+    if (/permission|policy|row-level/i.test(msg)) return 'Home Base would not allow that change. Sign in again and retry.';
+    if (/owner/i.test(msg)) return 'Every open item needs an owner: Hussain or Zainab.';
+    return 'That change was not saved. Try again.';
+  }
   if (during === 'verify') {
     if (/expired/i.test(msg)) return 'That code has expired. Ask for a new one.';
     if (status === 429 || /rate|too many/i.test(msg)) return 'Too many tries. Wait a minute, then ask for a new code.';
@@ -68,13 +79,81 @@ export async function me(session) {
   return data;
 }
 
-// Everything Today needs: the items I own that are open, or were on today's plate.
-export async function todayItems(person, today) {
+// The fields the page shows for an item. Owner and closer are people rows.
+const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, next_check_on, '
+  + 'for_whom, owner_id, created_by, closed_at, '
+  + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
+const flat = (i) => ({
+  ...i,
+  area: i.area ? i.area.name : '',
+  owner: i.owner ? i.owner.name : '',
+  closer: i.closer ? i.closer.name : '',
+});
+
+// Everything the screens need, in one read: every open item in all three spaces
+// (a signed-in parent can read them all, decision D42), and anything closed in the
+// last 36 hours so today's done items still show. Each screen filters from this.
+export const LOAD_LIMIT = 1000;
+export async function loadItems() {
+  const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
   const { data, error } = await db.from('items')
-    .select('id, title, state, action, usual_minutes, plate_on, due_on, area:areas(name)')
-    .eq('owner_id', person.id)
-    .or(`state.not.in.(done,dropped),plate_on.eq.${today}`)
-    .limit(500);
+    .select(ITEM_FIELDS)
+    .or(`state.not.in.(done,dropped),closed_at.gte.${since}`)
+    .order('created_at', { ascending: true })
+    .limit(LOAD_LIMIT);
   if (error) throw error;
-  return data.map((i) => ({ ...i, area: i.area ? i.area.name : '' }));
+  return data.map(flat);
+}
+
+export async function loadAreas() {
+  const { data, error } = await db.from('areas').select('id, name, sort_order, parent_area_id').order('sort_order');
+  if (error) throw error;
+  return data;
+}
+
+export async function loadPeople() {
+  const { data, error } = await db.from('people').select('id, name, space').order('name');
+  if (error) throw error;
+  return data;
+}
+
+// Add an item from the page. The database fills created_by (the signed-in
+// parent), created_via ('page') and the first history line.
+export async function addItem(row) {
+  const { data, error } = await db.from('items').insert(row).select(ITEM_FIELDS).single();
+  if (error) throw error;
+  return flat(data);
+}
+
+export async function signOut() {
+  await db.auth.signOut();
+}
+
+// The household date of a moment, YYYY-MM-DD.
+export function householdDateOf(iso) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: HOUSEHOLD_TZ }).format(new Date(iso));
+}
+
+export async function getItem(id) {
+  const { data, error } = await db.from('items').select(ITEM_FIELDS).eq('id', id).single();
+  if (error) throw error;
+  return flat(data);
+}
+
+// Change an item. The database writes the history line and stamps who and when.
+// Items are never deleted: done, later and dropped are states.
+export async function changeItem(id, patch) {
+  const { data, error } = await db.from('items').update(patch).eq('id', id).select(ITEM_FIELDS).single();
+  if (error) throw error;
+  return flat(data);
+}
+
+// The three changes the task screen makes.
+export const MARK_DONE = { state: 'done', close_rule: 'confirmed' };
+export const MARK_NOT_DONE = { state: 'to do', close_rule: null, close_note: null };
+export const NOT_NOW = { state: 'later', plate_on: null };
+
+// A time of day in Virginia, e.g. 9:41 AM.
+export function householdTime(iso) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
