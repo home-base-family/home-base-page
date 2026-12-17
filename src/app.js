@@ -102,9 +102,9 @@ function closedToday(i) {
 // What each screen shows, all filtered from state.items.
 const views = {
   mine: () => state.items.filter((i) => i.owner_id === me().id),
-  // Areas: my space, Shared, and anything I own (the other parent's own space stays theirs).
-  inMyView: () => state.items.filter((i) => isOpen(i)
-    && (i.space === me().space || i.space === 'shared' || i.owner_id === me().id)),
+  // Areas: every open item in all three spaces (decision D42; Hussain, Dec 17).
+  // The other parent's items carry their name in the row. Today stays mine only.
+  inMyView: () => state.items.filter(isOpen),
   calls: () => state.items.filter((i) => i.owner_id === me().id && i.action === 'call' && (isOpen(i) || closedToday(i))),
   errands: () => state.items.filter((i) => i.owner_id === me().id && i.action === 'in person' && (isOpen(i) || closedToday(i))),
   handed: () => state.items.filter((i) => isOpen(i) && i.owner_id === other().id && i.created_by === me().id),
@@ -184,7 +184,7 @@ function renderRoute() {
     case 'areas': return { html: renderAreas({ areas: state.areas, items: views.inMyView() }) };
     case 'area': {
       const area = state.areas.find((a) => a.name === r.area);
-      return { html: renderArea({ area, areas: state.areas, items: views.inMyView(), chip: r.whom || '', today }) };
+      return { html: renderArea({ area, areas: state.areas, items: views.inMyView(), chip: r.whom || '', today, meId: me().id }) };
     }
     case 'threads': {
       const tabs = [me(), other()].map((p) => ({ id: p.space, label: p.name })).concat([{ id: 'shared', label: 'Shared' }]);
