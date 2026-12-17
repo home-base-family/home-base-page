@@ -228,7 +228,9 @@ function onSubmit(e) {
 
 function onClick(e) {
   const b = e.target.closest('button');
-  if (!b || b.type === 'submit') return;
+  // Only a submit button inside a form is left to the form's submit handler.
+  // (A button with no type counts as 'submit', so check for the form too.)
+  if (!b || (b.type === 'submit' && b.form)) return;
   if (b.dataset.look) {
     history.replaceState(null, '', `${location.pathname}?sample${b.dataset.look === 'today' ? '' : `#look=${b.dataset.look}`}`);
     applySampleLook(b.dataset.look);
