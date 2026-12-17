@@ -452,3 +452,18 @@ button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 .btn-text[disabled] { color: var(--ink-soft); }
 .field::placeholder { color: var(--ink-soft); opacity: 1; }
 .field-code::placeholder { letter-spacing: normal; font-size: 17px; }
+
+/* ---------- Wide screens (a computer) ----------
+   The page keeps its phone shape: a centred column 440 wide on a sand surround.
+   Phones (under 520 wide) are unchanged. The transform makes the toasts sit
+   inside the column too. */
+@media (min-width: 520px) {
+  html, body { background: var(--sand); }
+  .shell {
+    left: 50%;
+    right: auto;
+    width: 440px;
+    transform: translateX(-50%);
+    box-shadow: 0 0 0 1px var(--line), 0 8px 32px rgba(46, 42, 37, 0.08);
+  }
+}
