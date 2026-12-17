@@ -1,12 +1,12 @@
 // Purchase options (reference 3F, comparison-site layout). Best pick on top with
 // specs and one plus and one minus line; the other two side by side. Price
-// verdicts: Good price sage-tint, Typical sand, High clay. Options are found by
+// verdicts: Good price sage-tint, Typical sand, High pale clay (A5). Options are found by
 // Claude's runs (Stage 4); approving writes an approval, which is Stage 4 too, so
 // here the button only explains.
 import { icon } from './icons.js';
 import { esc, header } from './ui.js';
 
-const VERDICT = { good: ['Good price', 'tag-action'], typical: ['Typical', 'tag-sand'], high: ['High', 'tag-overdue'] };
+const VERDICT = { good: ['Good price', 'tag-action'], typical: ['Typical', 'tag-sand'], high: ['High', 'tag-warn'] };
 
 function stars(o) {
   return `<span class="rating">${icon('star', { size: 16, fill: 'currentColor' })}<span>${o.rating.toFixed(1)} (${o.reviews.toLocaleString('en-US')})</span></span>`;

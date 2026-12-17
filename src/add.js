@@ -1,6 +1,8 @@
 // Add something (reference 6B, in the bottom-sheet style of 3G).
 // What needs doing, area, action, when, and who does it. Area is required (the
 // database refuses an open item with no area); the rest can be left as it is.
+// Nothing is preselected under When (A5): left empty, the item is saved as new and
+// not sorted yet (inbox, checked again today, not on the plate), for Claude to sort.
 import { icon } from './icons.js';
 import { divider } from './ornaments/divider.js';
 import { ACTION_LABEL } from './today.js';
@@ -12,7 +14,7 @@ const FIRST = ['Kids', 'Home', 'Food', 'Purchases', 'Money and admin'];
 export const WHEN = [['today', 'Today'], ['week', 'This week'], ['later', 'Later']];
 
 export function newAddState(person) {
-  return { open: true, title: '', area: '', action: '', when: 'today', owner: person.id, moreAreas: false, errors: {}, working: false };
+  return { open: true, title: '', area: '', action: '', when: '', owner: person.id, moreAreas: false, errors: {}, working: false };
 }
 
 // Every area as the sheet offers it: the nine, then child areas (Cleaning).
@@ -78,7 +80,7 @@ export function buildRow(add, { areas, person, today }) {
     today: { state: 'to do', plate_on: today, next_check_on: today },
     week: { state: 'to do', plate_on: null, next_check_on: addDays(today, toFriday) },
     later: { state: 'later', plate_on: null, next_check_on: addDays(today, 14) },
-  }[add.when];
+  }[add.when] || { state: 'inbox', plate_on: null, next_check_on: today };
   return {
     row: {
       title,

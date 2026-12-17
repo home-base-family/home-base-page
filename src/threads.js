@@ -11,7 +11,7 @@ const TAG = {
   'asked': ['Asked', 'tag-sand'],
   'picked up': ['Picked up', 'tag-sand'],
   'done': ['Done', 'tag-done'],
-  'stuck': ['Stuck', 'tag-overdue'],
+  'stuck': ['Stuck', 'tag-warn'],   // stuck is not an error: pale clay (A5)
 };
 
 // The moves a card offers, from its state.

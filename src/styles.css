@@ -313,7 +313,8 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .tag-action { background: var(--sage-tint); color: var(--sage); }
 .tag-done { background: var(--sage-tag); color: var(--sage-deep); }
 .tag-done svg { width: 15px; height: 15px; }
-.tag-overdue { background: var(--clay); color: var(--on-accent); }
+.tag-overdue { background: var(--clay); color: var(--on-accent); }   /* solid clay: Overdue, Failed, Didn't finish only */
+.tag-warn { background: var(--clay-tint); color: var(--clay); }        /* pale clay: High price, Stuck (A5) */
 
 .quiet-line {
   margin: 8px 4px;
@@ -760,7 +761,7 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 }
 .done-box .box {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border: var(--bw-mid) solid var(--ink-soft); border-radius: var(--r-xs); background: var(--card);
+  width: 24px; height: 24px; border: var(--bw-mid) solid var(--sage); border-radius: var(--r-xs); background: var(--card);
 }
 .done-box[aria-checked="true"] .box { background: var(--sage); border-color: var(--sage); color: var(--on-accent); }
 .call-btn {
