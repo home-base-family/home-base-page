@@ -389,3 +389,67 @@ button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 }
 .toast-ok { background: var(--sage); }
 .toast-error { background: var(--clay); }
+
+/* ---------- Sign-in (3B) ---------- */
+
+.shell.no-tabbar .tabbar { display: none; }
+.shell.no-tabbar .frame { margin-bottom: calc(6px + var(--safe-bottom)); }
+.shell.no-tabbar .corner { display: none; }
+
+.corner-large { position: absolute; top: 0; width: 140px; height: 140px; pointer-events: none; }
+.corner-large svg { display: block; width: 140px; height: 140px; }
+.corner-large-left { left: 0; }
+.corner-large-right { right: 0; }
+
+.signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 72px 8px 16px;
+}
+.signin-medallion svg { display: block; }
+.signin-title {
+  margin: 16px 0 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.2;
+}
+.signin-sub { margin: 4px 0 0; font-size: 17px; }
+.signin-form { width: 100%; text-align: left; margin-top: 12px; }
+.signin-sent { margin: 0 0 16px; font-size: 17px; text-align: center; }
+.signin-note { margin: 16px 0 0; font-size: 15px; color: var(--ink-soft); }
+.signin-more { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
+
+/* Text field: card fill, line border, 52 high. Error: clay border and a clay line of help. */
+.field-label { display: block; margin: 0 0 6px 2px; font-size: 17px; }
+.field {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+}
+.field:focus { outline: 2px solid var(--sage); outline-offset: 1px; }
+.field.has-error { border-color: var(--clay); }
+.field-code { font-size: 24px; letter-spacing: 6px; text-align: center; }
+.field-error { margin: 6px 2px 0; font-size: 15px; color: var(--clay); }
+
+.btn-wide { width: 100%; margin-top: 12px; }
+
+/* Text button: sage text, no border. */
+.btn-text {
+  min-height: var(--tap);
+  padding: 0 8px;
+  color: var(--sage);
+  font-size: 17px;
+}
+.btn-text[disabled] { color: var(--ink-soft); }
+.field::placeholder { color: var(--ink-soft); opacity: 1; }
+.field-code::placeholder { letter-spacing: normal; font-size: 17px; }

@@ -16,10 +16,27 @@ export const ACTION_LABEL = {
   'waiting on someone': 'Waiting',
 };
 
+// The three answers, built the same way as the connector's get_today
+// (migration 9), from the items the person owns. Dates are 'YYYY-MM-DD'.
+const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
+export function computeLists(items, today) {
+  const plate = items.filter((i) => i.plate_on === today
+    || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today))));
+  const left = items.filter((i) => OPEN(i) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
+  const quick = items.filter((i) => OPEN(i) && i.state !== 'waiting on others' && i.state !== 'claude working'
+    && i.usual_minutes != null && i.usual_minutes <= 10);
+  const calls = items.filter((i) => OPEN(i) && i.action === 'call');
+  const mark = (i) => ({ ...i, overdue: OPEN(i) && !!i.due_on && i.due_on < today });
+  return {
+    plate: plate.map(mark), left: left.map(mark), quick: quick.map(mark), calls: calls.map(mark),
+    anyOpen: items.some(OPEN),
+  };
+}
+
 export const CHIPS = [
-  { id: 'left', label: 'Left today', test: (i) => i.state !== 'done' },
-  { id: 'quick', label: '5 to 10 minutes', test: (i) => i.state !== 'done' && i.usual_minutes != null && i.usual_minutes <= 10 },
-  { id: 'calls', label: 'Calls', test: (i) => i.state !== 'done' && i.action === 'call' },
+  { id: 'left', label: 'Left today' },
+  { id: 'quick', label: '5 to 10 minutes' },
+  { id: 'calls', label: 'Calls' },
 ];
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +62,7 @@ function card(item) {
     </button>`;
 }
 
-function body(look, items, chip) {
+function body(look, lists, chip) {
   if (look === 'loading') {
     return `<div class="cards" aria-busy="true" aria-label="Loading">${'<div class="skeleton"><span></span><span></span><span></span></div>'.repeat(3)}</div>`;
   }
@@ -61,15 +78,23 @@ function body(look, items, chip) {
   if (look === 'empty') {
     return `<div class="state">${emptyOrnament()}<h2>Nothing is waiting for&nbsp;you.</h2></div>`;
   }
-  const test = chip ? CHIPS.find((c) => c.id === chip).test : () => true;
+  if (!chip && !lists.plate.length) {
+    return lists.anyOpen
+      ? `<div class="state">${emptyOrnament()}<h2>Nothing is planned for&nbsp;today.</h2><p>Use the buttons above to pick something.</p></div>`
+      : `<div class="state">${emptyOrnament()}<h2>Nothing is waiting for&nbsp;you.</h2></div>`;
+  }
+  if (!chip && lists.plate.every((i) => i.state === 'done')) {
+    return `<div class="state">${doneOrnament()}<h2>Everything for today is&nbsp;done.</h2><p>Rest well.</p></div>`;
+  }
+  const list = chip ? lists[chip] : lists.plate;
   // Overdue first, then the rest in plate order, done at the end.
-  const shown = items.filter(test).sort((a, b) =>
+  const shown = [...list].sort((a, b) =>
     (a.state === 'done') - (b.state === 'done') || (b.overdue === true) - (a.overdue === true));
   if (!shown.length) return `<p class="quiet-line">Nothing here right now.</p>`;
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>`;
 }
 
-export function renderToday({ person, items, look, chip, status, now }) {
+export function renderToday({ person, lists, look, chip, status, now }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
@@ -84,6 +109,6 @@ export function renderToday({ person, items, look, chip, status, now }) {
       </header>
       <div class="divider" id="today-divider">${divider()}</div>
       <div class="chips" role="group" aria-label="Show">${chips}</div>
-      ${body(look, items, chip)}`,
+      ${body(look, lists, chip)}`,
   };
 }

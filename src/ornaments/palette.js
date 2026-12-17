@@ -29,3 +29,17 @@ export function symmetric(start, segs, cx = 50) {
   }
   return d + 'Z';
 }
+
+// A closed shape with rounded lobes around (cx, cy).
+export function lobed(cx, cy, r, lobes) {
+  let d = '';
+  for (let i = 0; i <= lobes; i++) {
+    const a = ((Math.PI * 2) / lobes) * i - Math.PI / 2;
+    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    if (i === 0) { d = `M${x.toFixed(2)},${y.toFixed(2)}`; continue; }
+    const m = a - Math.PI / lobes;
+    const qx = cx + r * 1.22 * Math.cos(m), qy = cy + r * 1.22 * Math.sin(m);
+    d += ` Q${qx.toFixed(2)},${qy.toFixed(2)} ${x.toFixed(2)},${y.toFixed(2)}`;
+  }
+  return d + 'Z';
+}
