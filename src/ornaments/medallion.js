@@ -1,7 +1,7 @@
 // Medallion, after reference 1A: an ogee cartouche with finials, a gold and
 // sage double band, and an interlaced arabesque around a lotus.
 // Used beside the greeting (64 tall), area titles (40) and sign-in (180).
-import { O, leaf, symmetric } from './palette.js';
+import { O, leaf, symmetric, paint } from './palette.js';
 
 const BODY = symmetric([50, 24], [
   [54, 34, 61, 39, 69, 43],
@@ -27,7 +27,7 @@ export function medallion({ height = 64, label = '' } = {}) {
     ${leaf(64, 66, -60, 11, O.sageFill, O.sage, 0.7)}
     ${leaf(64, 94, 60, 11, O.sageFill, O.sage, 0.7)}
     ${leaf(70, 80, 0, 8, O.goldFill)}`;
-  return `<svg viewBox="0 0 100 160" width="${width}" height="${height}" role="${label ? 'img' : 'presentation'}"
+  return paint(`<svg viewBox="0 0 100 160" width="${width}" height="${height}" role="${label ? 'img' : 'presentation'}"
     ${label ? `aria-label="${label}"` : 'aria-hidden="true"'} xmlns="http://www.w3.org/2000/svg">
     <path d="${FINIAL}" fill="${O.sageFill}" stroke="${O.gold}" stroke-width="1"/>
     <path d="${FINIAL}" transform="translate(0 160) scale(1 -1)" fill="${O.sageFill}" stroke="${O.gold}" stroke-width="1"/>
@@ -42,5 +42,5 @@ export function medallion({ height = 64, label = '' } = {}) {
     <path d="M43,89 Q50,93 57,89" fill="none" stroke="${O.gold}" stroke-width="0.9"/>
     <path d="M50,38 C52.5,41 52.5,44 50,47 C47.5,44 47.5,41 50,38Z" fill="${O.goldFill}" stroke="${O.gold}" stroke-width="0.8"/>
     <path d="M50,113 C52.5,116 52.5,119 50,122 C47.5,119 47.5,116 50,113Z" fill="${O.goldFill}" stroke="${O.gold}" stroke-width="0.8"/>
-  </svg>`;
+  </svg>`);
 }

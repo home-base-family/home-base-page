@@ -1,13 +1,22 @@
-// Ornament colours: gold and frame-sage lines, light sage and pale gold fills.
-// Decoration only; none of these is ever used for text.
+// Ornament colours: the page's own tokens in styles.css, never a second copy.
+// Gold and frame-sage lines, light sage and pale gold fills. Decoration only.
 export const O = {
-  gold: '#C5A86E',
-  sage: '#849684',
-  sageFill: '#C9D7C6',
-  sageLight: '#DFE8DB',
-  goldFill: '#F1E6CC',
-  paper: '#FCFAF5',
+  gold: 'var(--gold)',
+  sage: 'var(--frame-sage)',
+  sageFill: 'var(--orn-sage-fill)',
+  goldFill: 'var(--orn-gold-fill)',
+  paper: 'var(--card)',
 };
+
+// SVG fill and stroke attributes cannot hold var(), so each one that does is
+// moved into the element's style, where it can. Every ornament's SVG goes through this.
+export function paint(svg) {
+  return svg.replace(/<([a-zA-Z]+)([^<>]*?)(\/?)>/g, (tag, name, attrs, close) => {
+    const style = [];
+    attrs = attrs.replace(/\s(fill|stroke)="(var\(--[a-z0-9-]+\))"/g, (_, k, v) => { style.push(`${k}:${v}`); return ''; });
+    return style.length ? `<${name}${attrs} style="${style.join(';')}"${close}>` : tag;
+  });
+}
 
 // A leaf: a pointed almond from (0,0) to (len,0), then moved and turned.
 export function leaf(x, y, deg, len, fill, stroke = O.gold, sw = 0.8) {

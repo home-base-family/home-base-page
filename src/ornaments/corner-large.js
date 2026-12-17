@@ -1,7 +1,7 @@
 // Large corner piece, after reference 1B. Sign-in only. 140 square.
 // A lobed cartouche with an arabesque inside, and scrolling vines along both edges.
 // Top-left by default; `right: true` mirrors it for the top-right corner.
-import { O, leaf, lobed } from './palette.js';
+import { O, leaf, lobed, paint } from './palette.js';
 
 export function cornerLarge({ right = false } = {}) {
   // One arm along the top edge; the left edge is the same arm reflected on the diagonal.
@@ -14,7 +14,7 @@ export function cornerLarge({ right = false } = {}) {
     ${leaf(124, 11, 10, 11, O.sageFill, O.sage, 0.8)}
     ${leaf(78, 16, -150, 10, O.goldFill)}
     ${leaf(108, 12, 40, 8, O.goldFill)}`;
-  return `<svg viewBox="0 0 140 140" width="140" height="140" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  return paint(`<svg viewBox="0 0 140 140" width="140" height="140" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <g ${right ? 'transform="translate(140 0) scale(-1 1)"' : ''}>
       ${arm}
       <g transform="matrix(0 1 1 0 0 0)">${arm}</g>
@@ -34,5 +34,5 @@ export function cornerLarge({ right = false } = {}) {
       ${leaf(66, 68, 20, 9, O.sageFill, O.sage, 0.7)}
       ${leaf(68, 66, 70, 9, O.sageFill, O.sage, 0.7)}
     </g>
-  </svg>`;
+  </svg>`);
 }
