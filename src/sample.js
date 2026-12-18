@@ -77,6 +77,7 @@ const CARDS = [
   ['t1', 'zainab', 'zainab', 'claude', 'asked', 'Pediatrician checkup times: left a message with the front desk at 9:00 AM. Waiting for them to call back.', 50],
   ['t2', 'zainab', 'zainab', 'run', 'done', 'Press 3 received. You typed: "Look at the school email." Open cards in your thread: 1.', 140],
   ['t3', 'hussain', 'hussain', 'duet', 'picked up', 'Garage door sensor: Hussain will look at it on Saturday.', 300],
+  ['t8', 'shared', 'hussain', 'telegram', 'asked', 'Can someone pick up milk on the way home?', 20],
   ['t4', 'shared', 'hussain', 'claude', 'picked up', 'Preschool carpool schedule: another parent is driving this Friday morning.', 80],
   ['t5', 'shared', 'zainab', 'page', 'asked', 'Weekend family dinner: sent menu ideas, waiting for a reply.', 200],
   ['t6', 'shared', 'zainab', 'claude', 'stuck', 'Kitchen sink repair: the plumber is booked.', 900],

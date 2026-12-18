@@ -35,6 +35,7 @@ export function cardTextError(text) {
 function fromLine(c, me, other) {
   const mine = c.author_person === me.space;
   const who = mine ? 'Your' : `${other.name}’s`;
+  if (c.author_via === 'telegram') return mine ? 'You, in Telegram' : `${other.name}, in Telegram`;
   if (c.author_via === 'run') return `${who} run`;
   if (c.author_via === 'claude') return `${who} Claude`;
   if (c.author_via === 'duet') return `${who} Duet`;
