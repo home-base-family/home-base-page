@@ -8,6 +8,7 @@
 import { corner } from './ornaments/corner.js';
 import { icon } from './icons.js';
 import { renderToday, computeLists } from './today.js';
+import { backupLine, backupDetail } from './backup.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
 import { renderAreas, renderArea } from './areas.js';
@@ -75,6 +76,7 @@ const state = {
   areas: [],
   items: [],                    // every item the page has read
   today: '',                    // household date, YYYY-MM-DD
+  backup: null,                 // backup_health (real only); null: not read, nothing shown
   task: null,                   // { id, working, error }
   listWorking: '',              // item id whose Done box is saving
   add: null,                    // the Add sheet's state
@@ -249,7 +251,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today);
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip,
-        status: SAMPLE ? SAMPLE_STATUS : '', now: new Date(),
+        status: SAMPLE ? SAMPLE_STATUS : backupLine(state.backup), now: new Date(),
       });
     }
   }
@@ -408,11 +410,12 @@ async function loadAll({ quiet = false } = {}) {
   try {
     const session = await api.currentSession();
     if (!session) { state.screen = 'signin'; render(); return; }
-    const [person, people, areas, items, cards] = await Promise.all([
+    const [person, people, areas, items, cards, backup] = await Promise.all([
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => null),
+      api.loadBackupHealth().catch(() => null),
     ]);
     const presses = await api.loadPresses(person.space).catch(() => state.presses);
-    Object.assign(state, { person, people, areas, items, cards, presses, today: api.householdToday(), loadedAt: Date.now() });
+    Object.assign(state, { person, people, areas, items, cards, backup, presses, today: api.householdToday(), loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
     if (state.look === 'offline') state.look = 'today';
@@ -875,7 +878,7 @@ function onClick(e) {
       return;
     case 'more-signout': doSignOut(); return;
     case 'status-line':
-      toast('In the real app this opens System, with what went wrong and what to do.', 'error');
+      toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.' : backupDetail(state.backup), 'error');
       return;
     case 'today-try-again':
       if (SAMPLE) {

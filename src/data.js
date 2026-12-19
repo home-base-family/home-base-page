@@ -234,3 +234,10 @@ export async function postCard(thread, body, space) {
   if (error) throw error;
   return data;
 }
+
+// The backup's health for Today's line (migration 31; parents only).
+export async function loadBackupHealth() {
+  const { data, error } = await db.rpc('backup_health');
+  if (error) throw error;
+  return data;
+}
