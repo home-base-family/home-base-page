@@ -25,7 +25,7 @@ function linkTag(link, id) {
 export function pausedLine(tg) {
   if (!tg || !tg.paused) return '';
   return /^Someone else joined/.test(tg.paused)
-    ? 'Telegram paused: someone joined the group. Tap to see.'
+    ? 'Someone joined the group. Tap to see.'
     : 'Telegram sending is paused. Tap to see.';
 }
 
@@ -49,7 +49,7 @@ function pausePanel(person, tg) {
 export function telegramLine(out) {
   const n = (out || []).length;
   if (!n) return '';
-  return n === 1 ? 'A Telegram message may not have sent. Tap to see.' : `${n} Telegram messages may not have sent. Tap to see.`;
+  return n === 1 ? 'A Telegram message may not have sent. Tap to see.' : `${n} messages may not have sent. Tap to see.`;
 }
 
 const TOPIC_NAME = { today: 'Today', 'needs a decision': 'Needs a decision', purchases: 'Purchases', 'add something': 'Add something', system: 'System' };
