@@ -714,6 +714,10 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 }
 #tg-mine .run-status, #tg-other .run-status { align-items: center; justify-content: space-between; margin-bottom: 6px; }
 #tg-mine .btn-text { margin: 4px 0 0 -8px; }
+.tg-out + .tg-out { margin-top: 12px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }
+.tg-out .run-status { flex-direction: column; gap: 6px; }
+.tg-out .run-count { margin: 4px 0 0; }
+#tg-out-note { margin: 10px 0 0; }
 
 /* Post a card: under the thread. */
 .post-form { margin-top: 20px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }

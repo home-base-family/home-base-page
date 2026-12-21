@@ -21,8 +21,44 @@ function linkTag(link, id) {
     : `<span class="tag tag-sand" id="${id}">Not linked</span>`;
 }
 
+// Today's status line when a message out may not have reached the group (piece 4).
+export function telegramLine(out) {
+  const n = (out || []).length;
+  if (!n) return '';
+  return n === 1 ? 'A Telegram message may not have sent. Tap to see.' : `${n} Telegram messages may not have sent. Tap to see.`;
+}
+
+const TOPIC_NAME = { today: 'Today', 'needs a decision': 'Needs a decision', purchases: 'Purchases', 'add something': 'Add something', system: 'System' };
+function short(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length > 90 ? `${t.slice(0, 89)}…` : t;
+}
+
+function outPanel(tg) {
+  const rows = tg.out || [];
+  const body = rows.length
+    ? rows.map((o) => `
+      <div class="tg-out" id="tg-out-${esc(o.id)}">
+        <div class="run-status">
+          <span class="tag ${o.status === 'failed' ? 'tag-overdue' : 'tag-warn'}">${o.status === 'failed' ? 'Failed' : 'Maybe sent'}</span>
+          <p class="run-line">${esc(TOPIC_NAME[o.topic] || o.topic)}, ${esc(clock(o.tried_at || o.created_at))}: ${esc(short(o.text))}</p>
+        </div>
+        <p class="run-count">${esc(o.failure || '')}</p>
+        <button class="btn-secondary btn-wide" id="tg-again-${esc(o.id)}" type="button" data-tg-again="${esc(o.id)}"
+          ${tg.working === `again-${o.id}` ? 'disabled' : ''}>${tg.working === `again-${o.id}` ? 'Sending' : 'Send again'}</button>
+      </div>`).join('')
+      + '<p class="run-sub" id="tg-out-note">Look in the group first. If it is there, leave it: Send again would post it twice.</p>'
+    : '<p class="run-sub" id="tg-out-none">Every message went out.</p>';
+  return `
+    <section class="run-panel" id="tg-out" aria-labelledby="tg-out-title">
+      <h2 class="run-title" id="tg-out-title">Messages out</h2>
+      ${body}
+    </section>`;
+}
+
 // tg: { groupSet, on, links: [{person, linked_at, code_expires_at}], code: {code, expires_at} | null,
-//       working: '' | 'on' | 'code' | 'unlink' | 'check', confirmUnlink, error }
+//       out: [{id, topic, text, status, failure, created_at, tried_at}],
+//       working: '' | 'on' | 'code' | 'unlink' | 'check' | 'again-<id>', confirmUnlink, error }
 export function renderTelegram({ person, other, tg, now = new Date() }) {
   const mine = tg.links.find((l) => l.person === person.space);
   const theirs = tg.links.find((l) => l.person === other.space);
@@ -74,6 +110,7 @@ export function renderTelegram({ person, other, tg, now = new Date() }) {
       ${mineBody}
       ${tg.error ? `<p class="field-error" id="tg-error" role="alert">${esc(tg.error)}</p>` : ''}
     </section>
+    ${tg.groupSet ? outPanel(tg) : ''}
     <section class="run-panel" id="tg-other" aria-labelledby="tg-other-title">
       <div class="run-status"><h2 class="run-title" id="tg-other-title">${esc(other.name)}’s Telegram</h2>${linkTag(theirs, 'tg-other-tag')}</div>
       <p class="run-sub">${theirs && theirs.linked_at

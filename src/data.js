@@ -288,3 +288,24 @@ export async function unlinkTelegram() {
   if (error) throw error;
   return data;
 }
+
+// Messages out that may not have reached the group (piece 4, migration 42): "maybe sent" or failed,
+// from the last 14 days, newest first. Parents read the outbox.
+export async function loadOutboxProblems() {
+  const since = new Date(Date.now() - 14 * 86400000).toISOString();
+  const { data, error } = await db.from('telegram_outbox')
+    .select('id, topic, text, status, failure, created_at, tried_at')
+    .in('status', ['maybe sent', 'failed']).gte('created_at', since)
+    .order('created_at', { ascending: false }).limit(20);
+  if (error) throw error;
+  return data;
+}
+
+// Send again (R1): the database puts the row back in line as mine, then the server sends what waits.
+export async function sendAgain(id) {
+  const { error } = await db.rpc('telegram_send_again', { p_id: id });
+  if (error) throw error;
+  const { data, error: e2 } = await db.functions.invoke('telegram/send', { body: {} });
+  if (e2) return { queued: true, sent: 0 };
+  return { queued: true, sent: data?.sent ?? 0, maybe: data?.maybe_sent ?? 0 };
+}
