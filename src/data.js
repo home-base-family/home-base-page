@@ -179,6 +179,7 @@ export async function loadPresses(space) {
   const since = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
   const { data, error } = await db.from('presses_shown').select(PRESS_FIELDS)
     .eq('person', space).gte('pressed_at', since)
+    .neq('button', 'telegram')   // runs started by a Telegram message are not page presses (item 6)
     .order('fire_id', { ascending: false }).limit(100);
   if (error) throw error;
   return data;
