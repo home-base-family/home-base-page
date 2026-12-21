@@ -261,12 +261,28 @@ export async function loadBackupHealth() {
 // and each parent's link: linked or not, and a code's expiry (never the hash or the Telegram id).
 export async function loadTelegram() {
   const [s, l] = await Promise.all([
-    db.from('household_settings').select('telegram_on, telegram_chat_id').single(),
+    db.from('household_settings').select('telegram_on, telegram_chat_id, telegram_paused, telegram_paused_at').single(),
     db.from('telegram_links').select('person, linked_at, code_expires_at'),
   ]);
   if (s.error) throw s.error;
   if (l.error) throw l.error;
-  return { on: !!s.data.telegram_on, groupSet: s.data.telegram_chat_id != null, links: l.data };
+  return { on: !!s.data.telegram_on, groupSet: s.data.telegram_chat_id != null, links: l.data,
+    paused: s.data.telegram_paused || null, pausedAt: s.data.telegram_paused_at || null };
+}
+
+// Whether sending is paused (TG24: someone else joined; R9: the group moved), for Today's status line.
+export async function loadTelegramPause() {
+  const { data, error } = await db.from('household_settings').select('telegram_paused, telegram_paused_at').single();
+  if (error) throw error;
+  return { paused: data.telegram_paused || null, pausedAt: data.telegram_paused_at || null };
+}
+
+// Resume sending after a pause: Hussain only (migration 49), then the server sends what waits.
+export async function resumeSending() {
+  const { data, error } = await db.rpc('telegram_resume_by_hussain');
+  if (error) throw error;
+  await db.functions.invoke('telegram/send', { body: {} }).catch(() => null);
+  return data;
 }
 
 // Only the signed-in app turns Telegram on (the off switch, TG13); either parent may turn it off.

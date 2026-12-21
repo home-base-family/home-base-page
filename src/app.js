@@ -16,7 +16,7 @@ import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
 import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
 import { renderMore } from './more.js';
-import { renderTelegram, telegramLine } from './telegram.js';
+import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
@@ -57,6 +57,8 @@ const LOOKS = [
   { id: 'telegram-code', label: 'Linking code' },
   { id: 'telegram-linked', label: 'Telegram linked' },
   { id: 'telegram-maybe', label: 'Maybe sent' },
+  { id: 'telegram-paused', label: 'Paused' },
+  { id: 'telegram-resume', label: 'Resume' },
   { id: 'add', label: 'Add something' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'signin-code', label: 'Sign-in code' },
@@ -99,7 +101,8 @@ const state = {
 let api = null;                 // data.js, loaded only outside the sample
 
 function newTg() {
-  return { groupSet: false, on: false, links: [], code: null, out: [], working: '', confirmUnlink: false, error: '' };
+  return { groupSet: false, on: false, links: [], code: null, out: [], working: '', confirmUnlink: false, error: '',
+    paused: null, pausedAt: null, as: '' };
 }
 function sampleTg(look) {
   const linkedAt = new Date(Date.now() - 2 * 86400000).toISOString();
@@ -107,6 +110,11 @@ function sampleTg(look) {
     { person: 'hussain', linked_at: linkedAt, code_expires_at: null },
     { person: 'zainab', linked_at: look === 'telegram-linked' ? new Date().toISOString() : null, code_expires_at: null }] };
   if (look === 'telegram-code') tg.code = { code: 'K7QM-4TXP', expires_at: new Date(Date.now() + 10 * 60000).toISOString() };
+  if (look === 'telegram-paused' || look === 'telegram-resume') {
+    tg.paused = 'Someone else joined the group: Sam Example (a person).';
+    tg.pausedAt = new Date(Date.now() - 25 * 60000).toISOString();
+    if (look === 'telegram-resume') tg.as = 'hussain';
+  }
   if (look === 'telegram-maybe') {
     const at = new Date(Date.now() - 40 * 60000).toISOString();
     tg.out = [{ id: 901, topic: 'today', status: 'maybe sent', failure: 'No clear answer from Telegram.', created_at: at, tried_at: at,
@@ -272,13 +280,15 @@ function renderRoute() {
       html: renderPurchases({ items: views.purchases(), today, withOptions: new Set(SAMPLE ? Object.keys(SAMPLE_OPTIONS) : []) }),
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
-    case 'telegram': return { html: renderTelegram({ person: me(), other: other(), tg: state.tg }) };
+    case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
+      ? renderTelegram({ person: other(), other: me(), tg: state.tg })
+      : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
     default: {
       const batch = SAMPLE ? null : state.batch;
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip,
-        status: SAMPLE ? SAMPLE_STATUS : (backupLine(state.backup) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
+        status: SAMPLE ? SAMPLE_STATUS : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
       });
     }
   }
@@ -338,6 +348,7 @@ function currentLook() {
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
   if (r.name === 'telegram') {
     const mine = state.tg.links.find((l) => l.person === me().space);
+    if (state.tg.paused) return state.tg.as === 'hussain' ? 'telegram-resume' : 'telegram-paused';
     if (state.tg.out.length) return 'telegram-maybe';
     return mine && mine.linked_at ? 'telegram-linked' : state.tg.code ? 'telegram-code' : 'telegram';
   }
@@ -420,6 +431,8 @@ function applySampleLook(look) {
     'telegram-code': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-linked': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-maybe': ['more', [{ name: 'more' }], { name: 'telegram' }],
+    'telegram-paused': ['more', [{ name: 'more' }], { name: 'telegram' }],
+    'telegram-resume': ['more', [{ name: 'more' }], { name: 'telegram' }],
   };
   if (look === 'signin' || look === 'signin-code') {
     state.screen = 'signin';
@@ -449,11 +462,13 @@ async function loadAll({ quiet = false } = {}) {
   try {
     const session = await api.currentSession();
     if (!session) { state.screen = 'signin'; render(); return; }
-    const [person, people, areas, items, cards, backup, out] = await Promise.all([
+    const [person, people, areas, items, cards, backup, out, pause] = await Promise.all([
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => null),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
+      api.loadTelegramPause().catch(() => null),
     ]);
     if (out) state.tg.out = out;
+    if (pause) Object.assign(state.tg, pause);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
       api.loadPresses(person.space).catch(() => state.presses),
@@ -928,8 +943,9 @@ function onClick(e) {
     case 'tg-unlink': state.tg.confirmUnlink = true; render(); return;
     case 'tg-unlink-no': state.tg.confirmUnlink = false; render(); return;
     case 'tg-unlink-yes': tgUnlink(); return;
+    case 'tg-resume': tgResume(); return;
     case 'status-line':
-      if (!SAMPLE && !backupLine(state.backup) && telegramLine(state.tg.out)) { go({ name: 'telegram' }); return; }
+      if (!SAMPLE && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { go({ name: 'telegram' }); return; }
       toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.'
         : statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
@@ -1050,6 +1066,24 @@ async function tgAgain(id) {
     toast(r.sent ? 'Sent again.' : 'Put back in line. It goes out in a moment.');
   } catch (err) {
     tg.error = 'That message could not be put back in line. Try again.';
+  }
+  tg.working = '';
+  await loadTg();
+  render();
+}
+
+async function tgResume() {
+  const tg = state.tg;
+  tg.working = 'resume'; tg.error = ''; render();
+  if (SAMPLE) {
+    setTimeout(() => { tg.paused = null; tg.pausedAt = null; tg.working = ''; render(); toast('Sending resumed.'); }, 600);
+    return;
+  }
+  try {
+    await api.resumeSending();
+    toast('Sending resumed. What waited goes out in a moment.');
+  } catch (err) {
+    tg.error = /Only Hussain/.test(err?.message || '') ? 'Only Hussain can resume sending.' : api.plainError(err, 'change');
   }
   tg.working = '';
   await loadTg();

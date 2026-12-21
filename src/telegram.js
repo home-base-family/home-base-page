@@ -21,6 +21,30 @@ function linkTag(link, id) {
     : `<span class="tag tag-sand" id="${id}">Not linked</span>`;
 }
 
+// Today's status line while sending is paused (TG24 until Stage 5's System line; R9 too).
+export function pausedLine(tg) {
+  if (!tg || !tg.paused) return '';
+  return /^Someone else joined/.test(tg.paused)
+    ? 'Telegram paused: someone joined the group. Tap to see.'
+    : 'Telegram sending is paused. Tap to see.';
+}
+
+function pausePanel(person, tg) {
+  if (!tg.paused) return '';
+  const since = tg.pausedAt ? `Since ${esc(clock(tg.pausedAt))}, ${esc(when(tg.pausedAt))}.` : '';
+  const isHussain = person.space === 'hussain';
+  return `
+    <section class="run-panel" id="tg-paused" aria-labelledby="tg-paused-title">
+      <div class="run-status"><h2 class="run-title" id="tg-paused-title">Sending is paused</h2><span class="tag tag-warn">Paused</span></div>
+      <p class="run-line" id="tg-paused-why">${esc(tg.paused)}</p>
+      <p class="run-count" id="tg-paused-since">${since}</p>
+      ${isHussain
+        ? `<p class="run-sub" id="tg-paused-note">Check the group's members first and remove anyone who should not be there. Nothing is posted until you resume.</p>
+           <button class="btn-primary btn-wide" id="tg-resume" type="button" ${tg.working === 'resume' ? 'disabled' : ''}>${tg.working === 'resume' ? 'Resuming' : 'Resume sending'}</button>`
+        : '<p class="run-sub" id="tg-paused-note">Nothing is posted until Hussain resumes sending.</p>'}
+    </section>`;
+}
+
 // Today's status line when a message out may not have reached the group (piece 4).
 export function telegramLine(out) {
   const n = (out || []).length;
@@ -104,6 +128,7 @@ export function renderTelegram({ person, other, tg, now = new Date() }) {
   }
 
   return `${header({ id: 'telegram', title: 'Telegram', back: 'More' })}
+    ${pausePanel(person, tg)}
     ${onPanel}
     <section class="run-panel" id="tg-mine" aria-labelledby="tg-mine-title">
       <div class="run-status"><h2 class="run-title" id="tg-mine-title">Your Telegram</h2>${linkTag(mine, 'tg-mine-tag')}</div>
