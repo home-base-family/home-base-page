@@ -28,6 +28,7 @@ export function renderMore({ person, other, counts }) {
     </div>
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">
+      ${row({ id: 'telegram', iconName: 'threads', label: 'Telegram', go: 'telegram' })}
       <div class="menu-item"><div class="menu-row is-static" id="more-signed-in"><span class="menu-icon">${icon('people', { size: 24 })}</span>
         <span class="menu-label">Signed in as ${esc(person.name)}</span></div></div>
       <div class="menu-item"><button class="menu-row" id="more-signout" type="button">

@@ -707,6 +707,14 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .run-open { display: inline-flex; align-items: center; margin: 4px 0 0 -8px; text-decoration: none; }
 .run-count { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--ink-soft); }
 
+/* Telegram under More (4b step 5): the linking code, large and easy to copy by eye. */
+.tg-code {
+  margin: 8px 0 0; font-family: var(--serif); font-size: var(--fs-7xl); letter-spacing: 4px;
+  color: var(--ink); user-select: all;
+}
+#tg-mine .run-status, #tg-other .run-status { align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#tg-mine .btn-text { margin: 4px 0 0 -8px; }
+
 /* Post a card: under the thread. */
 .post-form { margin-top: 20px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }
 .post-form .btn-wide { margin-top: 10px; }

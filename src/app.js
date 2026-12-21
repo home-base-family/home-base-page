@@ -16,6 +16,7 @@ import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
 import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
 import { renderMore } from './more.js';
+import { renderTelegram } from './telegram.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
@@ -52,6 +53,9 @@ const LOOKS = [
   { id: 'handed', label: 'For Hussain' },
   { id: 'purchases', label: 'Things to buy' },
   { id: 'purchase', label: 'Purchase options' },
+  { id: 'telegram', label: 'Telegram' },
+  { id: 'telegram-code', label: 'Linking code' },
+  { id: 'telegram-linked', label: 'Telegram linked' },
   { id: 'add', label: 'Add something' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'signin-code', label: 'Sign-in code' },
@@ -87,10 +91,23 @@ const state = {
   run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
   thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
   threadsLook: 'threads',       // sample only: which Threads look is shown
+  tg: newTg(),                  // Telegram under More: switch, links, a linking code
   loadedAt: 0,
   signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
 };
 let api = null;                 // data.js, loaded only outside the sample
+
+function newTg() {
+  return { groupSet: false, on: false, links: [], code: null, working: '', confirmUnlink: false, error: '' };
+}
+function sampleTg(look) {
+  const linkedAt = new Date(Date.now() - 2 * 86400000).toISOString();
+  const tg = { ...newTg(), groupSet: true, on: true, links: [
+    { person: 'hussain', linked_at: linkedAt, code_expires_at: null },
+    { person: 'zainab', linked_at: look === 'telegram-linked' ? new Date().toISOString() : null, code_expires_at: null }] };
+  if (look === 'telegram-code') tg.code = { code: 'K7QM-4TXP', expires_at: new Date(Date.now() + 10 * 60000).toISOString() };
+  return tg;
+}
 let resendTimer = null;
 let pollTimer = null;           // the 5-second re-read of a live press
 let waitTimer = null;           // the one-minute countdown on the button
@@ -205,7 +222,7 @@ function backLabel() {
   if (!prev) return 'Today';
   return {
     today: 'Today', areas: 'Areas', area: prev.area, threads: 'Threads', more: 'More', calls: 'Calls',
-    errands: 'Errands', handed: `For ${other().name}`, purchases: 'Things to buy', task: 'Back',
+    errands: 'Errands', handed: `For ${other().name}`, purchases: 'Things to buy', task: 'Back', telegram: 'Telegram',
   }[prev.name] || 'Back';
 }
 
@@ -249,6 +266,7 @@ function renderRoute() {
       html: renderPurchases({ items: views.purchases(), today, withOptions: new Set(SAMPLE ? Object.keys(SAMPLE_OPTIONS) : []) }),
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
+    case 'telegram': return { html: renderTelegram({ person: me(), other: other(), tg: state.tg }) };
     default: {
       const batch = SAMPLE ? null : state.batch;
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
@@ -312,6 +330,10 @@ function currentLook() {
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
+  if (r.name === 'telegram') {
+    const mine = state.tg.links.find((l) => l.person === me().space);
+    return mine && mine.linked_at ? 'telegram-linked' : state.tg.code ? 'telegram-code' : 'telegram';
+  }
   return r.name;
 }
 
@@ -323,6 +345,7 @@ function go(route) {
   state.stack.push(state.route);
   state.route = route;
   state.task = null;
+  if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
   render();
   scrollTop();
 }
@@ -357,6 +380,7 @@ function loadSample() {
   state.run = { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 };
   state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
   state.threadsLook = 'threads';
+  state.tg = sampleTg('telegram');
   state.screen = 'app';
 }
 
@@ -385,6 +409,9 @@ function applySampleLook(look) {
     handed: ['more', [{ name: 'more' }], { name: 'handed' }],
     purchases: ['more', [{ name: 'more' }], { name: 'purchases' }],
     purchase: ['today', [{ name: 'today' }, { name: 'task', id: 's1' }], { name: 'purchase', id: 's1' }],
+    telegram: ['more', [{ name: 'more' }], { name: 'telegram' }],
+    'telegram-code': ['more', [{ name: 'more' }], { name: 'telegram' }],
+    'telegram-linked': ['more', [{ name: 'more' }], { name: 'telegram' }],
   };
   if (look === 'signin' || look === 'signin-code') {
     state.screen = 'signin';
@@ -393,6 +420,7 @@ function applySampleLook(look) {
     const [tab, stack, route] = routes[look];
     state.tab = tab; state.stack = stack; state.route = route;
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
+    if (route.name === 'telegram') state.tg = sampleTg(look);
   } else {
     state.tab = 'today';
     state.route = { name: 'today' };
@@ -884,6 +912,12 @@ function onClick(e) {
       toast('In the real app this asks Claude to look again. Nothing was ordered.');
       return;
     case 'more-signout': doSignOut(); return;
+    case 'tg-toggle': tgToggle(); return;
+    case 'tg-code-new': tgNewCode(); return;
+    case 'tg-check': tgCheck(); return;
+    case 'tg-unlink': state.tg.confirmUnlink = true; render(); return;
+    case 'tg-unlink-no': state.tg.confirmUnlink = false; render(); return;
+    case 'tg-unlink-yes': tgUnlink(); return;
     case 'status-line':
       toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.'
         : statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
@@ -918,6 +952,93 @@ function onVisible() {
   if (state.screen === 'app' && me() && isLive(latest(state.presses))) pollOnce();
   if (SAMPLE || !api || state.screen !== 'app') return;
   if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true });
+}
+
+// ---------- Telegram (under More) ----------
+
+async function loadTg() {
+  try {
+    const t = await api.loadTelegram();
+    Object.assign(state.tg, t);
+    const mine = t.links.find((l) => l.person === me().space);
+    if (mine && mine.linked_at) state.tg.code = null;
+  } catch (err) {
+    state.tg.error = api.plainError(err);
+  }
+  if (state.route.name === 'telegram') render();
+}
+
+function tgMineLinked() {
+  const mine = state.tg.links.find((l) => l.person === me().space);
+  return !!(mine && mine.linked_at);
+}
+
+async function tgToggle() {
+  const tg = state.tg;
+  tg.working = 'on'; tg.error = ''; render();
+  if (SAMPLE) { tg.on = !tg.on; tg.working = ''; render(); toast(tg.on ? 'Telegram is on.' : 'Telegram is off.'); return; }
+  try {
+    tg.on = await api.setTelegramOn(!tg.on);
+    toast(tg.on ? 'Telegram is on.' : 'Telegram is off. Home Base no longer reads or posts in the group.');
+  } catch (err) {
+    tg.error = err.kind === 'not_allowed' ? 'Home Base would not allow that. Sign in again and retry.' : api.plainError(err, 'change');
+  }
+  tg.working = '';
+  await loadTg();
+}
+
+async function tgNewCode() {
+  const tg = state.tg;
+  tg.working = 'code'; tg.error = ''; render();
+  if (SAMPLE) {
+    tg.code = { code: 'K7QM-4TXP', expires_at: new Date(Date.now() + 10 * 60000).toISOString() };
+    tg.working = ''; render(); return;
+  }
+  try {
+    tg.code = await api.newTelegramCode();
+  } catch (err) {
+    tg.error = 'No code was made. Try again in a moment.';
+  }
+  tg.working = '';
+  render();
+}
+
+async function tgCheck() {
+  const tg = state.tg;
+  tg.working = 'check'; tg.error = ''; render();
+  if (SAMPLE) {
+    tg.links = tg.links.map((l) => (l.person === me().space ? { ...l, linked_at: new Date().toISOString() } : l));
+    tg.code = null; tg.working = ''; render();
+    toast('Linked. Your messages in the group now reach Home Base as yours.');
+    return;
+  }
+  await loadTg();
+  tg.working = '';
+  if (tgMineLinked()) {
+    tg.code = null;
+    toast('Linked. Your messages in the group now reach Home Base as yours.');
+  } else {
+    tg.error = 'Not linked yet. Send the code exactly as shown, in the family group, then check again.';
+  }
+  render();
+}
+
+async function tgUnlink() {
+  const tg = state.tg;
+  tg.working = 'unlink'; tg.error = ''; render();
+  if (SAMPLE) {
+    tg.links = tg.links.map((l) => (l.person === me().space ? { ...l, linked_at: null } : l));
+  } else {
+    try {
+      await api.unlinkTelegram();
+    } catch (err) {
+      tg.error = 'That was not saved. Try again.';
+    }
+  }
+  tg.working = ''; tg.confirmUnlink = false;
+  if (!SAMPLE) await loadTg();
+  render();
+  if (!tg.error) toast('Unlinked. Your messages no longer reach Home Base.');
 }
 
 // ---------- Start ----------

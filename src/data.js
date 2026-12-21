@@ -253,3 +253,38 @@ export async function loadBackupHealth() {
   if (error) throw error;
   return data;
 }
+
+// ---------- Telegram (Stage 4b step 5, piece 3) ----------
+
+// The household switch and whether the group is connected (household_settings, parents read),
+// and each parent's link: linked or not, and a code's expiry (never the hash or the Telegram id).
+export async function loadTelegram() {
+  const [s, l] = await Promise.all([
+    db.from('household_settings').select('telegram_on, telegram_chat_id').single(),
+    db.from('telegram_links').select('person, linked_at, code_expires_at'),
+  ]);
+  if (s.error) throw s.error;
+  if (l.error) throw l.error;
+  return { on: !!s.data.telegram_on, groupSet: s.data.telegram_chat_id != null, links: l.data };
+}
+
+// Only the signed-in app turns Telegram on (the off switch, TG13); either parent may turn it off.
+export async function setTelegramOn(on) {
+  const { data, error } = await db.from('household_settings').update({ telegram_on: on }).eq('id', true).select('telegram_on');
+  if (error) throw error;
+  if (!data.length) throw Object.assign(new Error('not allowed'), { kind: 'not_allowed' });
+  return data[0].telegram_on;
+}
+
+// A single-use linking code for me, valid 10 minutes (migration 41). {code, expires_at}
+export async function newTelegramCode() {
+  const { data, error } = await db.rpc('telegram_new_code');
+  if (error) throw error;
+  return data;
+}
+
+export async function unlinkTelegram() {
+  const { data, error } = await db.rpc('telegram_unlink');
+  if (error) throw error;
+  return data;
+}
