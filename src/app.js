@@ -288,7 +288,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip,
-        status: SAMPLE ? SAMPLE_STATUS : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
+        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
       });
     }
   }
@@ -457,30 +457,38 @@ function readHash() {
 
 // ---------- Real ----------
 
+let loadNo = 0;                 // the newest read; an older one, or one from before Sign out, is dropped
+let edits = 0;                  // changes saved from this page; a read that overlaps one is read again
+
 async function loadAll({ quiet = false } = {}) {
+  const no = ++loadNo;
+  const editsBefore = edits;
   if (!quiet) { state.screen = 'loading'; render(); }
   try {
     const session = await api.currentSession();
+    if (no !== loadNo) return;
     if (!session) { state.screen = 'signin'; render(); return; }
     const [person, people, areas, items, cards, backup, out, pause] = await Promise.all([
-      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => null),
+      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => (quiet ? state.cards : null)),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
       api.loadTelegramPause().catch(() => null),
     ]);
-    if (out) state.tg.out = out;
-    if (pause) Object.assign(state.tg, pause);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
       api.loadPresses(person.space).catch(() => state.presses),
       api.loadBatch(person.space, today).catch(() => (state.batch && state.batch.batch_date === today ? state.batch : null)),
     ]);
+    if (no !== loadNo) return;
+    if (edits !== editsBefore) { loadAll({ quiet }); return; }
+    if (out) state.tg.out = out;
+    if (pause) Object.assign(state.tg, pause);
     Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
     if (state.look === 'offline') state.look = 'today';
     state.screen = 'app';
   } catch (err) {
-    if (quiet) return; // keep showing what we have
+    if (quiet || no !== loadNo) return; // keep showing what we have
     state.person = state.person || { id: '', name: '', space: '' };
     state.screen = 'app';
     state.route = { name: 'today' };
@@ -555,7 +563,18 @@ async function doVerify() {
 async function doSignOut() {
   if (SAMPLE) { toast('In the real app this signs you out on this phone.'); return; }
   try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
-  Object.assign(state, { screen: 'signin', person: null, items: [], people: [], areas: [], add: null, stack: [], route: { name: 'today' }, tab: 'today' });
+  // Nothing of this parent's stays for the next one on this phone, typed text included.
+  loadNo += 1;
+  clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(resendTimer);
+  document.getElementById('screen').innerHTML = '';
+  Object.assign(state, {
+    screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
+    person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
+    cards: null, presses: [], tg: newTg(), loadedAt: 0,
+    run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+    thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
+    signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
+  });
   render();
 }
 
@@ -578,6 +597,7 @@ async function applyChange(id, kind) {
   } else {
     updated = await api.changeItem(id, CHANGES[kind].patch());
   }
+  edits += 1;
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   toast(CHANGES[kind].saved(updated));
   return updated;
@@ -585,15 +605,16 @@ async function applyChange(id, kind) {
 
 async function changeTask(kind) {
   const id = state.route.id;
+  const here = () => state.route.name === 'task' && state.route.id === id;   // not gone elsewhere meanwhile
   state.task = { working: kind, error: '' };
   render();
   try {
     await applyChange(id, kind);
-    state.task = null;
-    if (kind === 'later') { back(); return; }
+    if (here()) state.task = null;
+    if (kind === 'later' && here()) { back(); return; }
   } catch (err) {
     const msg = api ? api.plainError(err, 'change') : 'That change was not saved. Try again.';
-    state.task = { working: '', error: msg };
+    if (here()) state.task = { working: '', error: msg };
     toast(msg, 'error');
   }
   render();
@@ -645,6 +666,7 @@ async function saveAdd() {
     } else {
       added = await api.addItem(built.row);
     }
+    edits += 1;
     state.items = [...state.items, added];
     state.add = null;
     const whose = added.owner_id === me().id ? '' : ` for ${added.owner}`;
@@ -753,6 +775,7 @@ async function doPress() {
       out = { outcome: 'started' };
     } else {
       out = await api.pressNow(BUTTON, text);
+      edits += 1;
       state.presses = await api.loadPresses(me().space).catch(() => state.presses);
     }
     if (out.outcome === 'started') {
@@ -792,7 +815,8 @@ async function moveCard(id, patch) {
     const card = SAMPLE
       ? await new Promise((res) => setTimeout(() => res({ ...state.cards.find((c) => c.id === id), ...patch, updated_at: new Date().toISOString() }), 300))
       : await api.changeCard(id, patch);
-    state.cards = state.cards.map((c) => (c.id === id ? card : c));
+    edits += 1;
+    state.cards = (state.cards || []).map((c) => (c.id === id ? card : c));
     t.stuckFor = '';
     t.stuckError = '';
     toast(patch.state === 'asked' ? 'Back to asked.' : `Marked ${patch.state}.`);
@@ -836,6 +860,7 @@ async function savePost() {
         stuck_reason: null, item_id: null, run_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       }), 300))
       : await api.postCard(thread, text, me().space);
+    edits += 1;
     state.cards = [card, ...(state.cards || [])];
     t.postText = '';
     const box = document.getElementById('post-text');
@@ -984,13 +1009,16 @@ function onVisible() {
 // ---------- Telegram (under More) ----------
 
 async function loadTg() {
+  const tg = state.tg;
   try {
     const [t, out] = await Promise.all([api.loadTelegram(), api.loadOutboxProblems().catch(() => null)]);
+    if (state.tg !== tg) return;   // signed out meanwhile
     Object.assign(state.tg, t);
     if (out) state.tg.out = out;
     const mine = t.links.find((l) => l.person === me().space);
     if (mine && mine.linked_at) state.tg.code = null;
   } catch (err) {
+    if (state.tg !== tg) return;
     state.tg.error = api.plainError(err);
   }
   if (state.route.name === 'telegram') render();
@@ -1045,7 +1073,7 @@ async function tgCheck() {
   if (tgMineLinked()) {
     tg.code = null;
     toast('Linked. Your messages in the group now reach Home Base as yours.');
-  } else {
+  } else if (!tg.error) {
     tg.error = 'Not linked yet. Send the code exactly as shown, in the family group, then check again.';
   }
   render();
@@ -1063,6 +1091,7 @@ async function tgAgain(id) {
   }
   try {
     const r = await api.sendAgain(id);
+    edits += 1;
     toast(r.sent ? 'Sent again.' : 'Put back in line. It goes out in a moment.');
   } catch (err) {
     tg.error = 'That message could not be put back in line. Try again.';
@@ -1081,6 +1110,7 @@ async function tgResume() {
   }
   try {
     await api.resumeSending();
+    edits += 1;
     toast('Sending resumed. What waited goes out in a moment.');
   } catch (err) {
     tg.error = /Only Hussain/.test(err?.message || '') ? 'Only Hussain can resume sending.' : api.plainError(err, 'change');

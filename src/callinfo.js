@@ -26,6 +26,17 @@ const KEYS = {
 
 const PHONE = /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 
+// The part of a number that can be dialled: the whole of it when it is only a phone number (7 to 15
+// digits, as the database allows), else the first US number in it. No extension.
+const ONLY_NUMBER = /^\+?[0-9(][0-9 ().-]*[0-9]$/;
+function dialable(number) {
+  const s = String(number).trim().replace(/\s*(?:ext\.?|extension|x|#)\s*\d+$/i, '');
+  const n = s.replace(/\D/g, '').length;
+  if (ONLY_NUMBER.test(s) && n >= 7 && n <= 15) return s;
+  const m = s.match(PHONE);
+  return m ? m[0].trim() : '';
+}
+
 export function callInfo(item) {
   const info = { who: '', number: '', best: '', say: '', where: '', hours: '', bring: '', notes: '' };
   const rest = [];
@@ -46,13 +57,15 @@ export function callInfo(item) {
     const found = `${item.title}\n${item.detail || ''}`.match(PHONE);
     if (found) info.number = found[0].trim();
   }
-  if (info.number && !PHONE.test(info.number)) info.number = '';
+  if (info.number && !dialable(info.number)) info.number = '';
   return info;
 }
 
-// "tel:" address for a number: digits only, with +1 for a ten-digit US number.
+// "tel:" address for a number: digits only, with +1 for a ten-digit US number and any + kept.
 export function telHref(number) {
-  const digits = String(number).replace(/\D/g, '');
+  const n = dialable(number);
+  const digits = n.replace(/\D/g, '');
+  if (n.startsWith('+')) return `tel:+${digits}`;
   if (digits.length === 10) return `tel:+1${digits}`;
   if (digits.length === 11 && digits.startsWith('1')) return `tel:+${digits}`;
   return `tel:${digits}`;

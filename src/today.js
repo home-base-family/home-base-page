@@ -21,10 +21,13 @@ export const ACTION_LABEL = {
 // With a batch saved for today, the plate is that batch's items in its order, each as it is now
 // (byId holds every loaded item); otherwise it comes from the items' plate and due dates.
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
+// Not now, pressed after the batch was built: in Later with no plate date, and nothing due by today.
+const PUT_OFF = (i, today) => i.state === 'later' && !i.plate_on && !(i.due_on && i.due_on <= today);
 export function computeLists(items, today, batch = null, byId = null) {
   const fromBatch = !!(batch && batch.batch_date === today && byId);
+  const mine = new Set(items.map((i) => i.id));   // an item the other parent picked up since is theirs now
   const plate = fromBatch
-    ? (batch.items || []).map((b) => byId.get(b.item_id)).filter((i) => i && i.state !== 'dropped')
+    ? (batch.items || []).map((b) => byId.get(b.item_id)).filter((i) => i && mine.has(i.id) && i.state !== 'dropped' && !PUT_OFF(i, today))
     : items.filter((i) => i.plate_on === today
       || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today))));
   const left = items.filter((i) => OPEN(i) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
@@ -59,7 +62,7 @@ function card(item) {
   let tag;
   if (done) tag = `<span class="tag tag-done">${icon('tick', { size: 15 })}Done</span>`;
   else if (overdue) tag = `<span class="tag tag-overdue">Overdue</span>`;
-  else tag = `<span class="tag tag-action">${ACTION_LABEL[item.action]}</span>`;
+  else tag = ACTION_LABEL[item.action] ? `<span class="tag tag-action">${ACTION_LABEL[item.action]}</span>` : '';
   const cls = ['card', done && 'is-done', overdue && 'is-overdue'].filter(Boolean).join(' ');
   return `<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
       <span class="card-top"><span class="card-area">${esc(item.area)}</span>${tag}</span>
@@ -105,7 +108,7 @@ export function renderToday({ person, lists, look, chip, status, now }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
-    status: look === 'status' ? status : '',
+    status,
     html: `
       <header class="greeting" id="today-greeting">
         <div class="medallion">${medallion({ height: 64 })}</div>

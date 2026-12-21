@@ -65,7 +65,9 @@ export async function verifyCode(email, token) {
 }
 
 export async function currentSession() {
-  const { data } = await db.auth.getSession();
+  const { data, error } = await db.auth.getSession();
+  // Could not renew the sign-in because nothing answered: still signed in, only offline.
+  if (error && error.name === 'AuthRetryableFetchError') throw Object.assign(new Error('network'), { cause: error });
   return data.session;
 }
 
@@ -100,10 +102,10 @@ export async function loadItems() {
   const { data, error } = await db.from('items')
     .select(ITEM_FIELDS)
     .or(`state.not.in.(done,dropped),closed_at.gte.${since}`)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })   // past the limit, the oldest are the ones left out
     .limit(LOAD_LIMIT);
   if (error) throw error;
-  return data.map(flat);
+  return data.reverse().map(flat);
 }
 
 export async function loadAreas() {
@@ -127,7 +129,9 @@ export async function addItem(row) {
 }
 
 export async function signOut() {
-  await db.auth.signOut();
+  const { error } = await db.auth.signOut();
+  // With no connection the library keeps the sign-in; forget it on this phone anyway.
+  if (error) await db.auth.signOut({ scope: 'local' });
 }
 
 // The household date of a moment, YYYY-MM-DD.
@@ -237,13 +241,13 @@ export async function postCard(thread, body, space) {
   return data;
 }
 
-// Today's stored batch for one parent (migration 33; parents read): the latest slot built today,
+// Today's stored batch for one parent (migration 33; parents read): the latest slot of the day,
 // or null when none was saved. items: [{item_id, line}] in the order shown; notices: [{kind, text}].
 export async function loadBatch(space, today) {
   const { data, error } = await db.from('batches')
     .select('batch_date, slot, built_at, items, notices')
     .eq('person', space).eq('batch_date', today)
-    .order('built_at', { ascending: false }).limit(1);
+    .order('slot', { ascending: true }).limit(1);   // by name: evening, midday, morning, so the latest slot first
   if (error) throw error;
   return data && data.length ? data[0] : null;
 }
