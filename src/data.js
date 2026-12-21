@@ -82,6 +82,7 @@ export async function me(session) {
 // The fields the page shows for an item. Owner and closer are people rows.
 const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, next_check_on, '
   + 'for_whom, owner_id, created_by, closed_at, '
+  + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
   + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
 const flat = (i) => ({
   ...i,
@@ -233,6 +234,17 @@ export async function postCard(thread, body, space) {
     .insert({ thread, body, author_person: space, author_via: 'page' }).select(CARD_FIELDS).single();
   if (error) throw error;
   return data;
+}
+
+// Today's stored batch for one parent (migration 33; parents read): the latest slot built today,
+// or null when none was saved. items: [{item_id, line}] in the order shown; notices: [{kind, text}].
+export async function loadBatch(space, today) {
+  const { data, error } = await db.from('batches')
+    .select('batch_date, slot, built_at, items, notices')
+    .eq('person', space).eq('batch_date', today)
+    .order('built_at', { ascending: false }).limit(1);
+  if (error) throw error;
+  return data && data.length ? data[0] : null;
 }
 
 // The backup's health for Today's line (migration 31; parents only).

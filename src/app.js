@@ -9,6 +9,7 @@ import { corner } from './ornaments/corner.js';
 import { icon } from './icons.js';
 import { renderToday, computeLists } from './today.js';
 import { backupLine, backupDetail } from './backup.js';
+import { statusLine, statusDetail } from './batch.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
 import { renderAreas, renderArea } from './areas.js';
@@ -77,6 +78,7 @@ const state = {
   items: [],                    // every item the page has read
   today: '',                    // household date, YYYY-MM-DD
   backup: null,                 // backup_health (real only); null: not read, nothing shown
+  batch: null,                  // today's stored batch for me (real only), or null
   task: null,                   // { id, working, error }
   listWorking: '',              // item id whose Done box is saving
   add: null,                    // the Add sheet's state
@@ -248,10 +250,11 @@ function renderRoute() {
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
     default: {
-      const lists = computeLists(views.mine(), today);
+      const batch = SAMPLE ? null : state.batch;
+      const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip,
-        status: SAMPLE ? SAMPLE_STATUS : backupLine(state.backup), now: new Date(),
+        status: SAMPLE ? SAMPLE_STATUS : statusLine(backupLine(state.backup), batch), now: new Date(),
       });
     }
   }
@@ -414,8 +417,12 @@ async function loadAll({ quiet = false } = {}) {
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => null),
       api.loadBackupHealth().catch(() => null),
     ]);
-    const presses = await api.loadPresses(person.space).catch(() => state.presses);
-    Object.assign(state, { person, people, areas, items, cards, backup, presses, today: api.householdToday(), loadedAt: Date.now() });
+    const today = api.householdToday();
+    const [presses, batch] = await Promise.all([
+      api.loadPresses(person.space).catch(() => state.presses),
+      api.loadBatch(person.space, today).catch(() => (state.batch && state.batch.batch_date === today ? state.batch : null)),
+    ]);
+    Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
     if (state.look === 'offline') state.look = 'today';
@@ -878,7 +885,8 @@ function onClick(e) {
       return;
     case 'more-signout': doSignOut(); return;
     case 'status-line':
-      toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.' : backupDetail(state.backup), 'error');
+      toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.'
+        : statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
     case 'today-try-again':
       if (SAMPLE) {

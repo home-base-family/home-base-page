@@ -17,11 +17,16 @@ export const ACTION_LABEL = {
 };
 
 // The three answers, built the same way as the connector's get_today
-// (migration 9), from the items the person owns. Dates are 'YYYY-MM-DD'.
+// (migrations 9 and 33), from the items the person owns. Dates are 'YYYY-MM-DD'.
+// With a batch saved for today, the plate is that batch's items in its order, each as it is now
+// (byId holds every loaded item); otherwise it comes from the items' plate and due dates.
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
-export function computeLists(items, today) {
-  const plate = items.filter((i) => i.plate_on === today
-    || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today))));
+export function computeLists(items, today, batch = null, byId = null) {
+  const fromBatch = !!(batch && batch.batch_date === today && byId);
+  const plate = fromBatch
+    ? (batch.items || []).map((b) => byId.get(b.item_id)).filter((i) => i && i.state !== 'dropped')
+    : items.filter((i) => i.plate_on === today
+      || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today))));
   const left = items.filter((i) => OPEN(i) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
   const quick = items.filter((i) => OPEN(i) && i.state !== 'waiting on others' && i.state !== 'claude working'
     && i.usual_minutes != null && i.usual_minutes <= 10);
@@ -29,7 +34,7 @@ export function computeLists(items, today) {
   const mark = (i) => ({ ...i, overdue: OPEN(i) && !!i.due_on && i.due_on < today });
   return {
     plate: plate.map(mark), left: left.map(mark), quick: quick.map(mark), calls: calls.map(mark),
-    anyOpen: items.some(OPEN),
+    anyOpen: items.some(OPEN), fromBatch,
   };
 }
 
@@ -87,9 +92,11 @@ function body(look, lists, chip) {
     return `<div class="state">${doneOrnament()}<h2>Everything for today is&nbsp;done.</h2><p>Rest well.</p></div>`;
   }
   const list = chip ? lists[chip] : lists.plate;
-  // Overdue first, then the rest in plate order, done at the end.
+  // Overdue first, then the rest in plate order, done at the end. A stored batch keeps the
+  // run's own order (it already put urgent first); only done items move to the end.
+  const batchOrder = !chip && lists.fromBatch;
   const shown = [...list].sort((a, b) =>
-    (a.state === 'done') - (b.state === 'done') || (b.overdue === true) - (a.overdue === true));
+    (a.state === 'done') - (b.state === 'done') || (batchOrder ? 0 : (b.overdue === true) - (a.overdue === true)));
   if (!shown.length) return `<p class="quiet-line">Nothing here right now.</p>`;
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>`;
 }

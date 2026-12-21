@@ -1,4 +1,6 @@
-// What a call or errand card needs, read from the item's notes (detail).
+// What a call or errand card needs. The item's own fields come first (migration 35, row WR5:
+// call_number, ask_for, best_time, what_to_say, address, opening_hours, what_to_bring); where a field
+// is empty, the older note lines in detail are still read.
 // Claude or a parent can write lines like:
 //   Who: Pediatrician's front desk
 //   Number: (555) 014-2394
@@ -34,6 +36,12 @@ export function callInfo(item) {
     else if (line.trim()) rest.push(line.trim());
   }
   info.notes = rest.join('\n');
+  const FIELDS = { who: 'ask_for', number: 'call_number', best: 'best_time', say: 'what_to_say',
+    where: 'address', hours: 'opening_hours', bring: 'what_to_bring' };
+  for (const [key, field] of Object.entries(FIELDS)) {
+    const v = item[field] == null ? '' : String(item[field]).trim();
+    if (v) info[key] = v;
+  }
   if (!info.number) {
     const found = `${item.title}\n${item.detail || ''}`.match(PHONE);
     if (found) info.number = found[0].trim();
