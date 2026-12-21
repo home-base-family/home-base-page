@@ -253,6 +253,21 @@ export async function loadBatch(space, today) {
 }
 
 // The backup's health for Today's line (migration 31; parents only).
+// Every check, with what went wrong and what to do (Stage 5). Fails until its migration is applied: the page then
+// uses the older sources.
+export async function loadSystemHealth() {
+  const { data, error } = await db.rpc('system_health');
+  if (error) throw error;
+  return data && Array.isArray(data.problems) ? data : null;
+}
+
+// Notifications on this phone (Stage 5). The address goes in and never comes back.
+const phoneCall = async (name, args) => { const { data, error } = await db.rpc(name, args); if (error) throw error; return data; };
+export const loadPhones = async () => (await phoneCall('phones_mine')) || [];
+export const addPhone = (p) => phoneCall('phone_add', { p_address: p.address, p_key: p.key, p_auth: p.auth, p_label: p.label });
+export const removePhone = (id) => phoneCall('phone_remove', { p_id: id });
+export const testPhone = () => phoneCall('phone_test');
+
 export async function loadBackupHealth() {
   const { data, error } = await db.rpc('backup_health');
   if (error) throw error;

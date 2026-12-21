@@ -67,6 +67,23 @@ export function sampleItems(today) {
   }));
 }
 
+// System (Stage 5), in the shape of public.system_health(): with one fault, or all fine.
+export function sampleHealth(fault) {
+  const checks = [
+    ['batch', 'Zainab\'s morning list', 'Arrived.'], ['whatsapp', 'WhatsApp, for Zainab', 'Last read today, 7:02 AM.'],
+    ['email', 'Email, for Zainab', 'Last read today, 7:01 AM.'], ['backup', 'Nightly backup', 'Last good copy: Dec 16.'],
+    ['sending', 'Telegram sending', 'On.'], ['receiving', 'Telegram messages in', 'Arriving.'],
+    ['jobs', 'Timed jobs', 'All on.'], ['restore', 'Monthly backup check', 'Last loaded back and counted: Dec 1.'],
+  ].map(([key, name, detail]) => ({ key, name, ok: true, detail }));
+  const problems = [];
+  if (fault) {
+    Object.assign(checks[1], { ok: false, detail: 'It asked to sign in again. Last read: Dec 15, 6:04 PM.' });
+    problems.push({ key: 'whatsapp', line: 'WhatsApp can\'t be read for Zainab.', detail: checks[1].detail,
+      fix: 'Until it\'s back, look at it yourself. On the Mac, open WhatsApp and check it\'s signed in.' });
+  }
+  return { as_of: new Date().toISOString(), problems, checks, last_backup: { date: '2026-12-16', items: 41 } };
+}
+
 export const SAMPLE_STATUS = 'WhatsApp can’t be read. Tap to see why.';
 
 // Threads (reference 2C). Real threads arrive with Claude's runs (Stage 4).

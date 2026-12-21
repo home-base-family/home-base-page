@@ -17,13 +17,16 @@ import { renderThreads, cardTextError } from './threads.js';
 import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
+import { renderSystem, systemLine } from './system.js';
+import { phoneState, turnOn, turnOff } from './phone.js';
+import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
 import { isOpen } from './ui.js';
 import {
   SAMPLE_PERSON, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
-  sampleCards, samplePresses, sampleAdvance,
+  sampleCards, samplePresses, sampleAdvance, sampleHealth,
 } from './sample.js';
 
 const SAMPLE = new URLSearchParams(location.search).has('sample');
@@ -53,6 +56,8 @@ const LOOKS = [
   { id: 'handed', label: 'For Hussain' },
   { id: 'purchases', label: 'Things to buy' },
   { id: 'purchase', label: 'Purchase options' },
+  { id: 'system', label: 'System' },
+  { id: 'system-ok', label: 'System fine' },
   { id: 'telegram', label: 'Telegram' },
   { id: 'telegram-code', label: 'Linking code' },
   { id: 'telegram-linked', label: 'Telegram linked' },
@@ -94,12 +99,14 @@ const state = {
   run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
   thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
   threadsLook: 'threads',       // sample only: which Threads look is shown
+  sys: newSys(),                // System under More: every check, and what went wrong
   tg: newTg(),                  // Telegram under More: switch, links, a linking code
   loadedAt: 0,
   signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
 };
 let api = null;                 // data.js, loaded only outside the sample
 
+function newSys() { return { health: null, working: false, error: '', phone: { is: '', working: false, error: '', note: '' } }; }
 function newTg() {
   return { groupSet: false, on: false, links: [], code: null, out: [], working: '', confirmUnlink: false, error: '',
     paused: null, pausedAt: null, as: '' };
@@ -271,7 +278,7 @@ function renderRoute() {
         handed: views.handed().length,
         purchases: views.purchases().length,
       };
-      return { html: renderMore({ person: me(), other: other(), counts }) };
+      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health }) };
     }
     case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking }) };
     case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking }) };
@@ -280,6 +287,7 @@ function renderRoute() {
       html: renderPurchases({ items: views.purchases(), today, withOptions: new Set(SAMPLE ? Object.keys(SAMPLE_OPTIONS) : []) }),
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
+    case 'system': return { html: renderSystem({ sys: state.sys }) };
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
       ? renderTelegram({ person: other(), other: me(), tg: state.tg })
       : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
@@ -288,7 +296,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip,
-        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
+        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
       });
     }
   }
@@ -346,6 +354,7 @@ function currentLook() {
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
+  if (r.name === 'system') return state.sys.health?.problems.length ? 'system' : 'system-ok';
   if (r.name === 'telegram') {
     const mine = state.tg.links.find((l) => l.person === me().space);
     if (state.tg.paused) return state.tg.as === 'hussain' ? 'telegram-resume' : 'telegram-paused';
@@ -363,6 +372,7 @@ function go(route) {
   state.stack.push(state.route);
   state.route = route;
   state.task = null;
+  if (route.name === 'system' && !SAMPLE) loadPhone();
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
   render();
   scrollTop();
@@ -427,6 +437,8 @@ function applySampleLook(look) {
     handed: ['more', [{ name: 'more' }], { name: 'handed' }],
     purchases: ['more', [{ name: 'more' }], { name: 'purchases' }],
     purchase: ['today', [{ name: 'today' }, { name: 'task', id: 's1' }], { name: 'purchase', id: 's1' }],
+    system: ['more', [{ name: 'more' }], { name: 'system' }],
+    'system-ok': ['more', [{ name: 'more' }], { name: 'system' }],
     telegram: ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-code': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-linked': ['more', [{ name: 'more' }], { name: 'telegram' }],
@@ -442,6 +454,7 @@ function applySampleLook(look) {
     state.tab = tab; state.stack = stack; state.route = route;
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
+    if (route.name === 'system') state.sys = { ...newSys(), health: sampleHealth(look === 'system'), phone: { is: look === 'system' ? 'off' : 'on', working: false, error: '', note: '' } };
   } else {
     state.tab = 'today';
     state.route = { name: 'today' };
@@ -468,10 +481,10 @@ async function loadAll({ quiet = false } = {}) {
     const session = await api.currentSession();
     if (no !== loadNo) return;
     if (!session) { state.screen = 'signin'; render(); return; }
-    const [person, people, areas, items, cards, backup, out, pause] = await Promise.all([
+    const [person, people, areas, items, cards, backup, out, pause, health] = await Promise.all([
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => (quiet ? state.cards : null)),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
-      api.loadTelegramPause().catch(() => null),
+      api.loadTelegramPause().catch(() => null), api.loadSystemHealth().catch(() => null),
     ]);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
@@ -482,6 +495,7 @@ async function loadAll({ quiet = false } = {}) {
     if (edits !== editsBefore) { loadAll({ quiet }); return; }
     if (out) state.tg.out = out;
     if (pause) Object.assign(state.tg, pause);
+    state.sys = { ...state.sys, health };
     Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
@@ -570,7 +584,7 @@ async function doSignOut() {
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
-    cards: null, presses: [], tg: newTg(), loadedAt: 0,
+    cards: null, presses: [], tg: newTg(), sys: newSys(), loadedAt: 0,
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
@@ -962,6 +976,10 @@ function onClick(e) {
       toast('In the real app this asks Claude to look again. Nothing was ordered.');
       return;
     case 'more-signout': doSignOut(); return;
+    case 'system-check': systemCheck(); return;
+    case 'phone-on': phoneDo((api_) => turnOn(api_, PHONE_KEY), 'on', 'Done. Press Send a test to try it.'); return;
+    case 'phone-off': phoneDo(turnOff, 'off', ''); return;
+    case 'phone-test': phoneDo((api_) => api_.testPhone(), 'on', 'Sent. It should arrive within 5 minutes.'); return;
     case 'tg-toggle': tgToggle(); return;
     case 'tg-code-new': tgNewCode(); return;
     case 'tg-check': tgCheck(); return;
@@ -970,9 +988,9 @@ function onClick(e) {
     case 'tg-unlink-yes': tgUnlink(); return;
     case 'tg-resume': tgResume(); return;
     case 'status-line':
-      if (!SAMPLE && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { go({ name: 'telegram' }); return; }
-      toast(SAMPLE ? 'In the real app this opens System, with what went wrong and what to do.'
-        : statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
+      if (SAMPLE || systemLine(state.sys.health)) { go({ name: 'system' }); return; }
+      if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { go({ name: 'telegram' }); return; }
+      toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
     case 'today-try-again':
       if (SAMPLE) {
@@ -1004,6 +1022,50 @@ function onVisible() {
   if (state.screen === 'app' && me() && isLive(latest(state.presses))) pollOnce();
   if (SAMPLE || !api || state.screen !== 'app') return;
   if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true });
+}
+
+// ---------- System (under More) ----------
+
+// This phone's own notifications. Nothing is asked or shown until the signing key exists.
+async function loadPhone() {
+  if (!PHONE_KEY) return;
+  const p = state.sys.phone;
+  try { p.is = await phoneState(api); p.error = ''; } catch { return; }   // the database does not have it yet, or no signal
+  if (state.sys.phone === p && state.route.name === 'system') render();
+}
+
+async function phoneDo(work, then, note) {
+  const p = state.sys.phone;
+  if (p.working) return;
+  // Called before anything is awaited: the phone shows its question only straight from the tap.
+  const doing = SAMPLE ? new Promise((res) => setTimeout(res, 300)) : work(api);
+  Object.assign(p, { working: true, error: '', note: '' }); render();
+  try {
+    await doing;
+    Object.assign(p, { is: then, note });
+  } catch (err) {
+    if (err?.name === 'NotAllowedError') p.is = 'blocked';
+    else p.error = /^Five /.test(err?.message || '') ? err.message : 'That didn’t work. Try again.';
+  }
+  p.working = false;
+  if (state.sys.phone === p && state.route.name === 'system') render();
+}
+
+async function systemCheck() {
+  const sys = state.sys;
+  sys.working = true; sys.error = ''; render();
+  try {
+    if (SAMPLE) await new Promise((res) => setTimeout(res, 300));
+    else {
+      const health = await api.loadSystemHealth();
+      if (state.sys !== sys) return;   // signed out, or read again, meanwhile
+      sys.health = health;
+    }
+  } catch (err) {
+    sys.error = /network|fetch/i.test(err?.message || '') ? 'Could not reach Home Base. Try again.' : 'The checks could not be read. Try again.';
+  }
+  sys.working = false;
+  if (state.route.name === 'system') render();
 }
 
 // ---------- Telegram (under More) ----------

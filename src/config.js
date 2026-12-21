@@ -4,4 +4,6 @@
 // Never put a secret or server-side key here: only the publishable one.
 export const SUPABASE_URL = 'https://zaevnocgkwqvyxizzzuj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_UxEFmLdzGnONcgQVoNyffg_KYis-uAp';
+// The public half of the key that signs phone notifications (Stage 5). Empty = not made yet: the section stays hidden.
+export const PHONE_KEY = '';
 export const HOUSEHOLD_TZ = 'America/New_York';
