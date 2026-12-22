@@ -63,6 +63,11 @@ export async function clickStage6({ s6: what, id }, ctx) {
     if (what !== 'keep') ctx.itemsChanged();
   } catch (err) {
     mine.error = { id, text: refusal(err, ctx) };
+    // Refused because it was answered already (another phone, or an answer that got lost): show it as it stands.
+    if (what !== 'undo' && err && err.code === '23514') {
+      const now = await SCREENS[mine.name].load(source).catch(() => null);
+      if (now?.suggestions?.some((x) => x.id === id)) mine.data = now;
+    }
   }
   mine.working = '';
   if (s === mine) ctx.render();

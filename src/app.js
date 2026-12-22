@@ -18,7 +18,7 @@ import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } fro
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
-import { phoneState, turnOn, turnOff, forgetPhone } from './phone.js';
+import { phoneState, turnOn, turnOff, sendTest, forgetPhone } from './phone.js';
 import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
@@ -542,7 +542,7 @@ async function loadAll({ quiet = false } = {}) {
     if (edits !== editsBefore) { loadAll({ quiet }); return; }
     if (out) state.tg.out = out;
     if (pause) Object.assign(state.tg, pause);
-    state.sys = { ...state.sys, health };
+    if (health || !quiet) state.sys.health = health;   // a quiet read that failed keeps what was known (each check says when)
     Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
@@ -552,7 +552,7 @@ async function loadAll({ quiet = false } = {}) {
     if (quiet || no !== loadNo) return; // keep showing what we have
     state.person = state.person || { id: '', name: '', space: '' };
     state.screen = 'app';
-    state.route = { name: 'today' };
+    state.route = { name: 'today' }; state.tab = 'today'; state.stack = [];   // a tab tapped while loading must not stay lit
     state.look = 'offline';
     toast(api.plainError(err), 'error');
   }
@@ -642,6 +642,16 @@ async function doSignOut() {
   render();
 }
 
+// The id a new row is saved under: the same for the same words until it is saved, so a second tap after a lost answer
+// does not add it twice.
+let newId = { for: '', id: '' };
+function idFor(what) {
+  const key = JSON.stringify(what);
+  if (newId.for !== key) newId = { for: key, id: crypto.randomUUID() };
+  return newId.id;
+}
+const idUsed = () => { newId = { for: '', id: '' }; };
+
 // ---------- Changing an item (task screen and Done boxes) ----------
 
 const CHANGES = {
@@ -661,7 +671,7 @@ async function applyChange(id, kind) {
     const closing = p.state === 'done';
     updated = { ...it, ...p, closed_at: closing ? new Date().toISOString() : null, closer: closing ? me().name : '' };
   } else {
-    updated = await api.changeItem(id, CHANGES[kind].patch());
+    updated = await api.changeItem(id, CHANGES[kind].patch(), it);
   }
   edits += 1;
   state.items = state.items.map((i) => (i.id === id ? updated : i));
@@ -669,6 +679,14 @@ async function applyChange(id, kind) {
   toast(CHANGES[kind].saved(updated));
   if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
   return updated;
+}
+
+const CHANGED = 'This one had already changed. Here is how it stands now.';
+// Changed on another phone since this screen was drawn: nothing was saved, so read it again and say so.
+async function changedMeanwhile() {
+  await loadAll({ quiet: true });
+  render();   // also when it could not be read
+  toast(CHANGED, 'error');
 }
 
 async function changeTask(kind) {
@@ -681,6 +699,7 @@ async function changeTask(kind) {
     if (here()) state.task = null;
     if (kind === 'later' && here()) { back(); return; }
   } catch (err) {
+    if (err.kind === 'changed') { if (here()) state.task = null; await changedMeanwhile(); return; }
     const msg = api ? api.plainError(err, 'change') : 'That change was not saved. Try again.';
     if (here()) state.task = { working: '', error: msg };
     toast(msg, 'error');
@@ -695,6 +714,7 @@ async function toggleDone(id) {
   try {
     await applyChange(id, item(id).state === 'done' ? 'reopen' : 'done');
   } catch (err) {
+    if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }
     toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
   }
   state.listWorking = '';
@@ -732,10 +752,11 @@ async function saveAdd() {
         detail: '', for_whom: '', due_on: null, usual_minutes: null, closed_at: null, closer: '',
       };
     } else {
-      added = await api.addItem(built.row);
+      added = await api.addItem({ ...built.row, id: idFor(built.row) });
+      idUsed();
     }
     edits += 1;
-    state.items = [...state.items, added];
+    state.items = [...state.items.filter((i) => i.id !== added.id), added];
     state.add = null;
     const whose = added.owner_id === me().id ? '' : ` for ${added.owner}`;
     toast(`Added${whose}${added.plate_on === state.today && added.owner_id === me().id ? ' to today' : ''}.`);
@@ -927,9 +948,10 @@ async function savePost() {
         id: `new-${Date.now()}`, thread, author_person: me().space, author_via: 'page', state: 'asked', body: text,
         stuck_reason: null, item_id: null, run_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       }), 300))
-      : await api.postCard(thread, text, me().space);
+      : await api.postCard(thread, text, me().space, idFor([thread, text]));
+    if (!SAMPLE) idUsed();
     edits += 1;
-    state.cards = [card, ...(state.cards || [])];
+    state.cards = [card, ...(state.cards || []).filter((c) => c.id !== card.id)];
     t.postText = '';
     const box = document.getElementById('post-text');
     if (box) box.value = '';
@@ -1035,7 +1057,7 @@ function onClick(e) {
     case 'system-check': systemCheck(); return;
     case 'phone-on': phoneDo((api_) => turnOn(api_, PHONE_KEY), 'on', 'Done. Press Send a test to try it.'); return;
     case 'phone-off': phoneDo(turnOff, 'off', ''); return;
-    case 'phone-test': phoneDo((api_) => api_.testPhone(), 'on', 'Sent. It should arrive within 5 minutes.'); return;
+    case 'phone-test': phoneDo(sendTest, 'on', 'Sent. It should arrive within 5 minutes.'); return;
     case 'tg-toggle': tgToggle(); return;
     case 'tg-code-new': tgNewCode(); return;
     case 'tg-check': tgCheck(); return;
@@ -1080,6 +1102,15 @@ function onVisible() {
   if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true });
 }
 
+// A screen left open in front never 'comes back': once a minute, read again if a new day has begun or the last good
+// read is over 15 minutes old. Never while someone is typing or has the Add sheet open.
+const STALE_MS = 15 * 60 * 1000;
+function keepFresh() {
+  if (document.visibilityState !== 'visible' || state.screen !== 'app' || state.add || state.listWorking || state.task?.working) return;
+  if (document.activeElement?.matches('input, textarea')) return;
+  if (api.householdToday() !== state.today || Date.now() - state.loadedAt > STALE_MS) loadAll({ quiet: true });
+}
+
 // ---------- System (under More) ----------
 
 // This phone's own notifications. Nothing is asked or shown until the signing key exists.
@@ -1101,6 +1132,7 @@ async function phoneDo(work, then, note) {
     Object.assign(p, { is: then, note });
   } catch (err) {
     if (err?.name === 'NotAllowedError') p.is = 'blocked';
+    else if (err?.off) Object.assign(p, { is: 'off', error: err.message });
     else p.error = /^Five /.test(err?.message || '') ? err.message : 'That didn’t work. Try again.';
   }
   p.working = false;
@@ -1114,7 +1146,7 @@ async function systemCheck() {
     if (SAMPLE) await new Promise((res) => setTimeout(res, 300));
     else {
       const health = await api.loadSystemHealth();
-      if (state.sys !== sys) return;   // signed out, or read again, meanwhile
+      if (state.sys !== sys) return;   // signed out meanwhile
       sys.health = health;
     }
   } catch (err) {
@@ -1129,8 +1161,9 @@ async function systemCheck() {
 async function loadTg() {
   const tg = state.tg;
   try {
-    const [t, out] = await Promise.all([api.loadTelegram(), api.loadOutboxProblems().catch(() => null)]);
+    const [t, out, health] = await Promise.all([api.loadTelegram(), api.loadOutboxProblems().catch(() => null), api.loadSystemHealth().catch(() => null)]);
     if (state.tg !== tg) return;   // signed out meanwhile
+    if (health) state.sys.health = health;   // so Today's line follows Send again and Resume
     Object.assign(state.tg, t);
     if (out) state.tg.out = out;
     const mine = t.links.find((l) => l.person === me().space);
@@ -1268,7 +1301,7 @@ if (SAMPLE) {
   render();
   window.addEventListener('hashchange', () => { applySampleLook(readHash()); render(); });
 } else {
-  import('./data.js').then((m) => { api = m; loadAll(); }).catch(() => {
+  import('./data.js').then((m) => { api = m; loadAll(); setInterval(keepFresh, 60 * 1000); }).catch(() => {
     state.person = { id: '', name: '', space: '' };
     state.screen = 'app'; state.look = 'offline'; render();
   });

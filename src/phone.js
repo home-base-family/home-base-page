@@ -40,6 +40,13 @@ export async function turnOn(api, key) {
   }
 }
 
+// The database says how many phones it queued the test for. None: Apple dropped this one since the screen was opened.
+export async function sendTest(api) {
+  if (await api.testPhone()) return;
+  await turnOff(api);
+  throw Object.assign(new Error('This phone was switched off. Turn it on again.'), { off: true });
+}
+
 export async function turnOff(api) {
   const id = kept.get();
   if (id) await api.removePhone(id);
