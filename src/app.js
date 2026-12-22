@@ -18,7 +18,7 @@ import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } fro
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
-import { phoneState, turnOn, turnOff } from './phone.js';
+import { phoneState, turnOn, turnOff, forgetPhone } from './phone.js';
 import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
@@ -623,6 +623,7 @@ async function doVerify() {
 
 async function doSignOut() {
   if (SAMPLE) { toast('In the real app this signs you out on this phone.'); return; }
+  try { await forgetPhone(api); } catch { /* never in the way of signing out */ }
   try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
   // Nothing of this parent's stays for the next one on this phone, typed text included.
   loadNo += 1;

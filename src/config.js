@@ -5,5 +5,5 @@
 export const SUPABASE_URL = 'https://zaevnocgkwqvyxizzzuj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_UxEFmLdzGnONcgQVoNyffg_KYis-uAp';
 // The public half of the key that signs phone notifications (Stage 5). Empty = not made yet: the section stays hidden.
-export const PHONE_KEY = '';
+export const PHONE_KEY = 'BLB3rwCTbW5KhjHt__iCiS1U0YC5chfb9LKy-WSAn1bEcQhmaldMtF1lPegZNsFxFx6wOEahzOk6ufi6zjg537w';
 export const HOUSEHOLD_TZ = 'America/New_York';

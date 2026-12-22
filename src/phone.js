@@ -48,6 +48,17 @@ export async function turnOff(api) {
   kept.set('');
 }
 
+// Signing out: nothing more is sent to this phone, with or without a connection. The next sign-in turns it on again.
+export async function forgetPhone(api) {
+  const id = kept.get();
+  if (!id) return;
+  kept.set('');
+  const soon = (p) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, 3000))]);
+  await soon(api.removePhone(id));
+  const sub = await soon(manager()?.getSubscription());
+  if (sub) await soon(sub.unsubscribe());
+}
+
 const WORDS = {
   on: ['On for this phone', 'This phone buzzes only if Telegram stops working.'],
   off: ['Off for this phone', 'Turn this on so your phone can tell you if Telegram stops working.'],
