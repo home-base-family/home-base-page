@@ -21,16 +21,18 @@ export const ACTION_LABEL = {
 // With a batch saved for today, the plate is that batch's items in its order, each as it is now
 // (byId holds every loaded item); otherwise it comes from the items' plate and due dates.
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
-// Not now, pressed after the batch was built: in Later with no plate date, and nothing due by today.
-const PUT_OFF = (i, today) => i.state === 'later' && !i.plate_on && !(i.due_on && i.due_on <= today);
+// Not now, tapped today: off Today for the rest of the day, even if due or overdue. Back tomorrow if it is due.
+export const PUT_OFF_TODAY = (i, today) => i.state === 'later' && i.put_off_on === today;
+// Not on a batch's plate any more: put off today, or in Later with no plate date and nothing due by today.
+const PUT_OFF = (i, today) => PUT_OFF_TODAY(i, today) || (i.state === 'later' && !i.plate_on && !(i.due_on && i.due_on <= today));
 export function computeLists(items, today, batch = null, byId = null) {
   const fromBatch = !!(batch && batch.batch_date === today && byId);
   const mine = new Set(items.map((i) => i.id));   // an item the other parent picked up since is theirs now
   const plate = fromBatch
     ? (batch.items || []).map((b) => byId.get(b.item_id)).filter((i) => i && mine.has(i.id) && i.state !== 'dropped' && !PUT_OFF(i, today))
-    : items.filter((i) => i.plate_on === today
-      || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today))));
-  const left = items.filter((i) => OPEN(i) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
+    : items.filter((i) => !PUT_OFF_TODAY(i, today) && (i.plate_on === today
+      || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today)))));
+  const left = items.filter((i) => OPEN(i) && !PUT_OFF_TODAY(i, today) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
   const quick = items.filter((i) => OPEN(i) && i.state !== 'waiting on others' && i.state !== 'claude working'
     && i.usual_minutes != null && i.usual_minutes <= 10);
   const calls = items.filter((i) => OPEN(i) && i.action === 'call');

@@ -26,7 +26,7 @@ import { isStage6, openStage6, renderStage6, clickStage6, resetStage6 } from './
 import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
 import { sampleStage6 } from './sample6.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
-import { isOpen } from './ui.js';
+import { isOpen, day } from './ui.js';
 import {
   SAMPLE_PERSON, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
   sampleCards, samplePresses, sampleAdvance, sampleHealth,
@@ -646,7 +646,9 @@ async function doSignOut() {
 const CHANGES = {
   done: { patch: () => (api ? api.MARK_DONE : { state: 'done' }), saved: (i) => `Done at ${timeOf(i.closed_at)}.` },
   reopen: { patch: () => (api ? api.MARK_NOT_DONE : { state: 'to do' }), saved: () => 'Back on your list.' },
-  later: { patch: () => (api ? api.NOT_NOW : { state: 'later', plate_on: null }), saved: () => 'Moved to later. It is still here when you need it.' },
+  later: { patch: () => (api ? api.notNow() : { state: 'later', plate_on: null, put_off_on: state.today }),
+    saved: (i) => (i.due_on ? `Moved to later. Back on Today: ${i.due_on <= i.put_off_on ? 'tomorrow' : day(i.due_on, i.put_off_on).replace('Tomorrow', 'tomorrow')}.`
+      : 'Moved to later. It is still here when you need it.') },
 };
 
 async function applyChange(id, kind) {
@@ -664,6 +666,7 @@ async function applyChange(id, kind) {
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   toast(CHANGES[kind].saved(updated));
+  if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
   return updated;
 }
 

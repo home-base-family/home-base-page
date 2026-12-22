@@ -82,7 +82,7 @@ export async function me(session) {
 }
 
 // The fields the page shows for an item. Owner and closer are people rows.
-const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, next_check_on, '
+const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
   + 'for_whom, owner_id, created_by, closed_at, '
   + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
   + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
@@ -156,7 +156,8 @@ export async function changeItem(id, patch) {
 // The three changes the task screen makes.
 export const MARK_DONE = { state: 'done', close_rule: 'confirmed' };
 export const MARK_NOT_DONE = { state: 'to do', close_rule: null, close_note: null };
-export const NOT_NOW = { state: 'later', plate_on: null };
+// put_off_on takes a due item off Today for this one day (it is back tomorrow).
+export const notNow = () => ({ state: 'later', plate_on: null, put_off_on: householdToday() });
 
 // A time of day in Virginia, e.g. 9:41 AM.
 export function householdTime(iso) {

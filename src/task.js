@@ -3,7 +3,7 @@
 // words" in 2A need Claude runs (Stage 4) and are left out until then.
 import { divider } from './ornaments/divider.js';
 import { icon } from './icons.js';
-import { ACTION_LABEL } from './today.js';
+import { ACTION_LABEL, PUT_OFF_TODAY } from './today.js';
 import { callInfo, telHref } from './callinfo.js';
 import { esc, day } from './ui.js';
 
@@ -21,6 +21,9 @@ export const STATE_LABEL = {
 export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, time = '' }) {
   const open = item.state !== 'done' && item.state !== 'dropped';
   const overdue = open && item.due_on && item.due_on < today;
+  // An item in Later that is due again is back on Today, and can be put off again.
+  const inLater = item.state === 'later' && (PUT_OFF_TODAY(item, today)
+    || !((item.due_on && item.due_on <= today) || (item.plate_on && item.plate_on <= today)));
   const rows = [];
   if (item.action) rows.push(['What to do', `<span class="tag tag-action">${ACTION_LABEL[item.action]}</span>`]);
   if (item.owner) rows.push(['Who', esc(item.owner)]);
@@ -59,7 +62,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
       ${err}
       <button class="btn-primary btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
         ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>
-      ${item.state === 'later' ? '' : `
+      ${inLater ? '' : `
       <div class="task-more">
         <button class="btn-text" id="task-later" type="button" ${working ? 'disabled' : ''}>
           ${working === 'later' ? 'Saving' : 'Not now, move to later'}</button>
