@@ -3,7 +3,7 @@ import { medallion } from './ornaments/medallion.js';
 import { divider } from './ornaments/divider.js';
 import { doneOrnament } from './ornaments/done.js';
 import { emptyOrnament } from './ornaments/empty.js';
-import { icon } from './icons.js';
+import { icon, AREA_ICON } from './icons.js';
 
 // The seven action tags. No other word is ever used as an action tag.
 export const ACTION_LABEL = {
@@ -58,6 +58,9 @@ export function greetingWord(date = new Date()) {
   return 'Good evening';
 }
 
+// The symbol in each card's corner (draft). On, in the corner, as chosen on Dec 22; index.html?nosymbols shows Today without it.
+export const SYMBOLS = !new URLSearchParams(globalThis.location?.search ?? '').has('nosymbols');
+
 function card(item) {
   const done = item.state === 'done';
   const overdue = !done && item.overdue;
@@ -66,13 +69,23 @@ function card(item) {
   else if (overdue) tag = `<span class="tag tag-overdue">Overdue</span>`;
   else tag = ACTION_LABEL[item.action] ? `<span class="tag tag-action">${ACTION_LABEL[item.action]}</span>` : '';
   const cls = ['card', done && 'is-done', overdue && 'is-overdue'].filter(Boolean).join(' ');
-  return `<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
+  // Draft (stage/buttons): the symbol on a card is a button of its own. It offers what a swipe does.
+  // It sits in the card's top corner, touching the card: the one agreed exception to "controls 8 apart"
+  // (scripts/check_page.mjs names it). The card keeps its width and height, so titles wrap as before.
+  if (!SYMBOLS) {
+    return `<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
       <span class="card-top"><span class="card-area">${esc(item.area)}</span>${tag}</span>
       <span class="card-title">${esc(item.title)}</span>
     </button>`;
+  }
+  const sym = `<button class="card-sym${done ? ' is-done' : ''}" type="button" id="today-sym-${esc(item.id)}" data-sym="${esc(item.id)}" aria-haspopup="dialog" aria-label="Choices for ${esc(item.title)}">${icon(done ? 'tick' : AREA_ICON[item.area] || 'areas', { size: 20 })}</button>`;
+  return `<div class="card-row">${sym}<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
+      <span class="card-top"><span class="card-area">${esc(item.area)}</span>${tag}</span>
+      <span class="card-title">${esc(item.title)}</span>
+    </button></div>`;
 }
 
-function body(look, lists, chip) {
+function body(look, lists, chip, hint) {
   if (look === 'loading') {
     return `<div class="cards" aria-busy="true" aria-label="Loading">${'<div class="skeleton"><span></span><span></span><span></span></div>'.repeat(3)}</div>`;
   }
@@ -103,10 +116,13 @@ function body(look, lists, chip) {
   const shown = [...list].sort((a, b) =>
     (a.state === 'done') - (b.state === 'done') || (batchOrder ? 0 : (b.overdue === true) - (a.overdue === true)));
   if (!shown.length) return `<p class="quiet-line">Nothing here right now.</p>`;
-  return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>`;
+  // Draft (stage/buttons): shown under the list until the first swipe or the first choice from a symbol, so a parent learns the cards swipe.
+  const tip = hint && shown.some((i) => i.state !== 'done')
+    ? `<p class="quiet-line swipe-hint" id="today-hint">Swipe right when it is done, left for not now.${SYMBOLS ? ' Or tap the symbol.' : ''}</p>` : '';
+  return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>${tip}`;
 }
 
-export function renderToday({ person, lists, look, chip, status, now }) {
+export function renderToday({ person, lists, look, chip, status, now, hint = false }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
@@ -121,6 +137,6 @@ export function renderToday({ person, lists, look, chip, status, now }) {
       </header>
       <div class="divider" id="today-divider">${divider()}</div>
       <div class="chips" role="group" aria-label="Show">${chips}</div>
-      ${body(look, lists, chip)}`,
+      ${body(look, lists, chip, hint)}`,
   };
 }

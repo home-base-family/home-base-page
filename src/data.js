@@ -167,6 +167,9 @@ export const MARK_DONE = { state: 'done', close_rule: 'confirmed' };
 export const MARK_NOT_DONE = { state: 'to do', close_rule: null, close_note: null };
 // put_off_on takes a due item off Today for this one day (it is back tomorrow).
 export const notNow = () => ({ state: 'later', plate_on: null, put_off_on: householdToday() });
+// DRAFT (stage/buttons): takes a Not now back. Not now changes exactly these three fields, so putting back what they
+// held is the whole undo. `before` is the item as it was when Not now was pressed.
+export const backFromNotNow = (before) => ({ state: before.state, plate_on: before.plate_on ?? null, put_off_on: before.put_off_on ?? null });
 
 // A time of day in Virginia, e.g. 9:41 AM.
 export function householdTime(iso) {

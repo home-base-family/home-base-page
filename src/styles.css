@@ -840,3 +840,32 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .chip[aria-pressed="true"] { background: var(--sage-tint); border-color: var(--sage); }
 .sheet .btn-wide { margin-top: 20px; }
 .sheet-note { margin: 8px 0 0; text-align: center; font-size: var(--fs-xs); color: var(--ink-soft); }
+
+/* DRAFT (stage/buttons, not live). Swipe on a Today card: the card slides, and a quiet word shows which way it goes.
+   Sage for done, sand for not now; the edge turns solid once letting go will count. */
+#today-cards .card { touch-action: pan-y; position: relative; }
+#today-cards .card[data-swipe] { background: var(--card); }
+#today-cards .card[data-swipe]::after { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; width: 160px; font-size: var(--fs-sm); color: var(--ink-soft); pointer-events: none; }
+#today-cards .card[data-swipe^="done"]::after { content: "Done"; right: 100%; justify-content: flex-end; padding-right: 16px; color: var(--sage); }
+#today-cards .card[data-swipe^="later"]::after { content: "Not now"; left: 100%; padding-left: 16px; }
+#today-cards .card[data-swipe="done-go"] { border-color: var(--sage); box-shadow: -3px 0 0 var(--sage); }
+#today-cards .card[data-swipe="later-go"] { border-color: var(--gold); box-shadow: 3px 0 0 var(--gold); }
+#today-cards .card[data-swipe$="-go"]::after { font-weight: var(--fw-medium, 500); }
+.toast-undo { margin-left: 10px; min-height: var(--tap); padding: 0 6px; background: none; border: 0; color: inherit; font: inherit; font-weight: var(--fw-medium, 500); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+/* DRAFT (stage/buttons, not live). The symbol beside a Today card, the hint, and the small sheet of choices. */
+/* The symbol sits inside the card's top-left corner, on the line of the area name, so the card keeps its width
+   and height (the title wraps as before). Its tap area is a full 48 by 48. */
+.card-row { position: relative; }
+.card-row > .card { width: 100%; }
+.card-row .card-top { padding-left: 30px; }
+.card-sym { position: absolute; z-index: 1; top: 0; left: 0; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0 0 0 6px;
+  background: none; border: 0; border-radius: var(--r-lg, 16px); color: var(--sage); cursor: pointer; }
+.card-sym:active { color: var(--sage-deep); background: var(--sage-tint); }
+.card-row:has(.card[data-swipe]) .card-sym { visibility: hidden; }
+.swipe-hint { margin: 8px 0 0; text-align: center; }
+.choices-title { margin: 4px 0 4px; text-align: center; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-2xl); overflow-wrap: anywhere; }
+.choices-row { width: 100%; text-align: left; }
+.choices-row .menu-label { display: flex; flex-direction: column; }
+.choices-sub { color: var(--ink-soft); font-size: var(--fs-xs); }
+.choices-close { display: block; margin: 8px auto 0; }
