@@ -22,6 +22,9 @@ import { phoneState, turnOn, turnOff } from './phone.js';
 import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
+import { isStage6, openStage6, renderStage6, clickStage6, resetStage6 } from './stage6.js';
+import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
+import { sampleStage6 } from './sample6.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
 import { isOpen } from './ui.js';
 import {
@@ -64,6 +67,17 @@ const LOOKS = [
   { id: 'telegram-maybe', label: 'Maybe sent' },
   { id: 'telegram-paused', label: 'Paused' },
   { id: 'telegram-resume', label: 'Resume' },
+  { id: 'review', label: 'Weekly review' },
+  { id: 'review-answered', label: 'Review answered' },
+  { id: 'review-none', label: 'No review yet' },
+  { id: 'review-off', label: 'Review not on yet' },
+  { id: 'garden', label: 'Your garden' },
+  { id: 'garden-new', label: 'New garden' },
+  { id: 'garden-full', label: 'Full bloom' },
+  { id: 'task-timing', label: 'Timing a task' },
+  { id: 'task-asked', label: 'How long it took' },
+  { id: 'time', label: 'Your time' },
+  { id: 'time-empty', label: 'Nothing timed' },
   { id: 'add', label: 'Add something' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'signin-code', label: 'Sign-in code' },
@@ -258,7 +272,7 @@ function renderRoute() {
       return {
         html: renderTask({
           item: it, today, working: t.working || '', error: t.error || '',
-          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
         }),
       };
     }
@@ -291,6 +305,9 @@ function renderRoute() {
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
       ? renderTelegram({ person: other(), other: me(), tg: state.tg })
       : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
+    case 'review':
+    case 'time':
+    case 'garden': return { html: renderStage6(r.name, { today, back: backLabel() }) };
     default: {
       const batch = SAMPLE ? null : state.batch;
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
@@ -351,6 +368,7 @@ function currentLook() {
   if (state.add) return 'add';
   const r = state.route;
   if (r.name === 'today') return state.look;
+  if (r.name === 'task' && /^task-(timing|asked)$/.test(state.s6look)) return state.s6look;
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
@@ -361,10 +379,22 @@ function currentLook() {
     if (state.tg.out.length) return 'telegram-maybe';
     return mine && mine.linked_at ? 'telegram-linked' : state.tg.code ? 'telegram-code' : 'telegram';
   }
+  if (isStage6(r.name)) return state.s6look || r.name;
   return r.name;
 }
 
 // ---------- Navigation ----------
+
+// What the Stage 6 screens need from here.
+const stage6Ctx = {
+  render,
+  source: () => import('./data6.js'),
+  timeOn: () => TIME_ON || (SAMPLE && /^(task-(timing|asked)|time)/.test(state.s6look)),
+  isMine: (i) => i.owner_id === me().id,
+  isToday: (iso) => dateOf(iso) === state.today,
+  plainError: (err, during) => (api ? api.plainError(err, during) : 'That change was not saved. Try again.'),
+  itemsChanged: () => { edits += 1; if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item
+};
 
 function scrollTop() { document.getElementById('scroll').scrollTo({ top: 0 }); }
 
@@ -374,7 +404,8 @@ function go(route) {
   state.task = null;
   if (route.name === 'system' && !SAMPLE) loadPhone();
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
-  render();
+  if (route.name === 'task') openTime(item(route.id), stage6Ctx);
+  if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
   scrollTop();
 }
 
@@ -409,6 +440,9 @@ function loadSample() {
   state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
   state.threadsLook = 'threads';
   state.tg = sampleTg('telegram');
+  state.s6look = '';
+  resetStage6(sampleStage6('', state.today));
+  resetTime(sampleStage6('', state.today));
   state.screen = 'app';
 }
 
@@ -445,6 +479,17 @@ function applySampleLook(look) {
     'telegram-maybe': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-paused': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-resume': ['more', [{ name: 'more' }], { name: 'telegram' }],
+    review: ['more', [{ name: 'more' }], { name: 'review' }],
+    'review-answered': ['more', [{ name: 'more' }], { name: 'review' }],
+    'review-none': ['more', [{ name: 'more' }], { name: 'review' }],
+    'review-off': ['more', [{ name: 'more' }], { name: 'review' }],
+    'task-timing': ['today', [{ name: 'today' }], { name: 'task', id: 's2' }],
+    'task-asked': ['today', [{ name: 'today' }], { name: 'task', id: 's7' }],
+    time: ['more', [{ name: 'more' }], { name: 'time' }],
+    'time-empty': ['more', [{ name: 'more' }], { name: 'time' }],
+    garden: ['more', [{ name: 'more' }], { name: 'garden' }],
+    'garden-new': ['more', [{ name: 'more' }], { name: 'garden' }],
+    'garden-full': ['more', [{ name: 'more' }], { name: 'garden' }],
   };
   if (look === 'signin' || look === 'signin-code') {
     state.screen = 'signin';
@@ -452,6 +497,8 @@ function applySampleLook(look) {
   } else if (routes[look]) {
     const [tab, stack, route] = routes[look];
     state.tab = tab; state.stack = stack; state.route = route;
+    if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
+    if (route.name === 'task') { state.s6look = look; resetTime(sampleStage6(look, state.today)); openTime(item(route.id), stage6Ctx); }
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
     if (route.name === 'system') state.sys = { ...newSys(), health: sampleHealth(look === 'system'), phone: { is: look === 'system' ? 'off' : 'on', working: false, error: '', note: '' } };
@@ -579,6 +626,8 @@ async function doSignOut() {
   try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
   // Nothing of this parent's stays for the next one on this phone, typed text included.
   loadNo += 1;
+  resetStage6();
+  resetTime();
   clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(resendTimer);
   document.getElementById('screen').innerHTML = '';
   Object.assign(state, {
@@ -613,6 +662,7 @@ async function applyChange(id, kind) {
   }
   edits += 1;
   state.items = state.items.map((i) => (i.id === id ? updated : i));
+  openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   toast(CHANGES[kind].saved(updated));
   return updated;
 }
@@ -946,6 +996,8 @@ function onClick(e) {
     return;
   }
 
+  if (d.time) { clickTime(d, stage6Ctx); return; }
+  if (d.s6) { clickStage6(d, stage6Ctx); return; }
   if (d.back) { back(); return; }
   if (d.item) { go({ name: 'task', id: d.item }); return; }
   if (d.area) { go({ name: 'area', area: d.area }); return; }

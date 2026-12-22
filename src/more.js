@@ -1,6 +1,8 @@
 // More (reference 3C): three groups with diamond dividers. Only what exists is
 // listed; later stages add their rows (Trips and events, garden, review, time,
 // money, food, settings, system).
+import { TIME_ON } from './time.js';
+import { GARDEN_ON } from './garden.js';
 import { icon } from './icons.js';
 import { diamondDivider } from './ornaments/diamond-divider.js';
 import { esc, header } from './ui.js';
@@ -25,6 +27,12 @@ export function renderMore({ person, other, counts, system = false }) {
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">
       ${row({ id: 'purchases', iconName: 'purchases', label: 'Things to buy', count: counts.purchases, go: 'purchases' })}
+    </div>
+    <div class="diamond-sep">${diamondDivider()}</div>
+    <div class="menu-group">
+      ${GARDEN_ON ? row({ id: 'garden', iconName: 'star', label: 'Your garden', go: 'garden' }) : ''}
+      ${row({ id: 'review', iconName: 'tick', label: 'Weekly review', go: 'review' })}
+      ${TIME_ON ? row({ id: 'time', iconName: 'today', label: 'Your time', go: 'time' }) : ''}
     </div>
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">

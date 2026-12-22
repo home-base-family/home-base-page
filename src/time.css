@@ -1,0 +1,14 @@
+/* The time record (4C). Loaded on its own, so it can be left out. */
+.tm { margin-top: 12px; text-align: center; }
+.tm-line { margin: 0; font-size: var(--fs-md); text-wrap: balance; }
+.tm-ask { margin: 0 0 10px; font-family: var(--serif); font-size: var(--fs-xl); }
+.tm-sizes { justify-content: center; margin-top: 12px; }
+.tm-areas { margin: 8px 0 0; padding: 0; list-style: none; }
+.tm-row { display: grid; grid-template-columns: 22px 1fr 78px 52px; align-items: center; column-gap: 8px; min-height: 40px; font-size: var(--fs-sm); }
+.tm-icon { display: inline-flex; color: var(--sage); }
+.tm-bar { display: flex; height: 12px; }
+.tm-bar i { display: block; height: 100%; }
+.tm-bar .is-measured { background: var(--frame-sage); }
+.tm-bar .is-estimated { background: var(--sand); box-shadow: inset 0 0 0 var(--bw-thin) var(--gold); }
+.tm-hours { text-align: right; font-variant-numeric: tabular-nums; }
+.tm-other { display: block; margin: 12px auto 0; }
