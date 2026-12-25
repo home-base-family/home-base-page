@@ -1,0 +1,15 @@
+/* Picking the areas that may ask in Telegram, in quiet words. Loaded on its own, so it can be left out. */
+.q-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.q-list li + li { margin-top: 8px; border-top: var(--bw-thin) solid var(--line); }
+.q-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: var(--tap);
+  padding: 8px 2px; background: none; border: 0; border-radius: 0; text-align: left; color: var(--ink); font-size: var(--fs-md); }
+li.q-row { box-sizing: border-box; }
+.q-icon { display: inline-flex; color: var(--sage); }
+.q-name small { display: block; font-size: var(--fs-xs); color: var(--ink-soft); }
+.q-ring { width: 22px; height: 22px; box-sizing: border-box; border-radius: var(--r-round); border: var(--bw-mid, 1.5px) solid var(--frame-sage); }
+.q-row[aria-pressed="true"] .q-ring { border-color: var(--sage); background: radial-gradient(circle, var(--sage) 0 5px, transparent 6px); }
+.is-never .q-name, .is-never .q-icon, .q-never { color: var(--ink-soft); }
+.q-never { font-size: var(--fs-xs); }
+#q-line { margin: 14px 0 0; }
+.q-word { padding: 0 2px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+#q-every { margin-top: 8px; }

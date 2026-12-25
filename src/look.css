@@ -1,0 +1,3 @@
+/* Look: none. The page's own look (styles.css) shows unchanged.
+   A chosen design goes in this file, which loads after styles.css and so wins over it.
+   Written by scripts/look.mjs, never by hand. How: design/looks/README.md */

@@ -1,6 +1,6 @@
 // A task opened (reference 2A). Stage 3 shows the task and its three changes:
 // Mark done, Not now, Mark not done. The draft choices and "Approve these exact
-// words" in 2A need Claude runs (Stage 4) and are left out until then.
+// words" of 2A come in ready made from drafts.js (Stage 4c).
 import { divider } from './ornaments/divider.js';
 import { icon } from './icons.js';
 import { ACTION_LABEL, IN_LATER } from './today.js';
@@ -18,7 +18,7 @@ export const STATE_LABEL = {
   'dropped': 'Dropped',
 };
 
-export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, time = '' }) {
+export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '' }) {
   const open = item.state !== 'done' && item.state !== 'dropped';
   const overdue = open && item.due_on && item.due_on < today;
   // An item in Later that is due again is back on Today, and can be put off again.
@@ -59,7 +59,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
     actions = `
       ${dial}${buy}${time}
       ${err}
-      <button class="btn-primary btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
+      <button class="${deciding ? 'btn-secondary' : 'btn-primary'} btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
         ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>
       ${inLater ? '' : `
       <div class="task-more">
@@ -74,6 +74,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
       <p class="task-area">${esc(item.area)}</p>
       <h1 class="task-title" id="task-title">${esc(item.title)}</h1>
       <div class="divider">${divider()}</div>
+      ${drafts}
       <dl class="facts">${facts}</dl>
       ${notes}
       <div class="task-actions">${actions}</div>

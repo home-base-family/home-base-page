@@ -869,3 +869,65 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .choices-row .menu-label { display: flex; flex-direction: column; }
 .choices-sub { color: var(--ink-soft); font-size: var(--fs-xs); }
 .choices-close { display: block; margin: 8px auto 0; }
+/* ---------- Drafts on a task (2A, Stage 4c) ---------- */
+.drafts { margin-top: 4px; }
+.draft + .draft { margin-top: 28px; padding-top: 20px; border-top: var(--bw-thin) solid var(--line); }
+.draft-panel { padding: 14px 16px; border: var(--bw-thin) solid var(--sage-line); border-radius: var(--r-xl); background: var(--sage-tint); }
+.draft-to + .draft-panel { margin-top: 12px; }   /* the new-address warning, under the address it is about */
+.draft-panel h2 { margin: 0 0 4px; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-xl); }
+.draft-panel p { margin: 0; font-size: var(--fs-md); text-wrap: pretty; overflow-wrap: anywhere; }
+.draft-panel.is-warn { background: var(--clay-tint); border-color: var(--clay); }
+.draft-address { min-width: 0; overflow-wrap: anywhere; }
+.draft-heading { margin: 16px 2px 8px; font-size: var(--fs-md); font-weight: var(--fw-regular); }
+.draft-option {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 52px; margin-top: 10px; padding: 14px 16px;
+  background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-xl); color: var(--ink); font-size: var(--fs-md);
+}
+.draft-option span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft-option svg { flex: none; color: var(--sage); }
+.draft-option.is-chosen { border: var(--bw-thick) solid var(--sage); padding: 13px 15px; }
+.draft-words { margin: 12px 0 0; padding: 14px 16px; background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-xl); white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft-label { margin-top: 14px; }
+.draft-edit { min-height: 150px; resize: vertical; }
+.draft-quiet { margin: 8px 0 16px; }
+
+/* ---------- The approval screen in quiet words (direction A; from stage/buttons e5853e6) ---------- */
+/* The status at the top: a hairline note, not a filled box. */
+.draft-panel { padding: 2px 0 2px 14px; border: 0; border-left: 2px solid var(--sage); border-radius: 0; background: none; }
+.draft-panel.is-warn { background: none; border-color: var(--clay); }
+.draft-panel.is-warn h2 { color: var(--clay); }
+
+/* The replies: one list with a ring to pick, hairlines between, in place of three boxes. */
+.draft-heading { margin: 20px 2px 0; color: var(--ink-soft); font-size: var(--fs-sm); }
+.draft-option, .draft-option.is-chosen {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: var(--tap); margin: 0; padding: 12px 2px;
+  position: relative; background: none; border: 0; border-radius: 0; text-align: left; box-shadow: none;
+}
+/* The app keeps controls 8 apart, so the rows sit 8 apart with the hairline in the gap. */
+.draft-option + .draft-option { margin-top: 9px; }
+.draft-option + .draft-option::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; border-top: var(--bw-thin) solid var(--line); }
+.draft-option::before { content: ""; flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; border: var(--bw-mid, 1.5px) solid var(--frame-sage); background: none; }
+.draft-option.is-chosen::before { border-color: var(--sage); background: radial-gradient(circle, var(--sage) 0 5px, transparent 6px); }
+.draft-option.is-chosen span { color: var(--ink); }
+.draft-option:not(.is-chosen) span { color: var(--ink-soft); }
+.draft-option svg { display: none; }               /* the ring says it; aria-pressed still tells a screen reader */
+.draft-option:active { background: var(--sand); }
+.draft-option + .task-more, .draft-option + .draft-label { margin-top: 8px; }
+
+/* The words when there is nothing to pick: a letter with a gold rule, not a box. */
+.draft-words { padding: 4px 0 4px 14px; background: none; border: 0; border-left: 2px solid var(--gold); border-radius: 0; }
+
+/* Everything that is not Approve reads as a word. */
+.draft .btn-secondary { min-height: var(--tap); width: auto; padding: 0 2px; background: none; border: 0; border-radius: 0; box-shadow: none;
+  color: var(--sage); font-weight: var(--fw-regular); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.draft .btn-secondary:active { background: none; color: var(--sage-deep); }
+.draft .btn-secondary[disabled] { color: var(--ink-soft); }
+.draft .btn-secondary + .btn-secondary { margin-left: 20px; }
+.draft .btn-text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; font-weight: var(--fw-regular); }
+.draft .task-more { margin-top: 8px; }
+.draft .btn-primary { margin-top: 8px; }
+.draft .task-more:last-child .btn-text { color: var(--ink-soft); }   /* "Don't send anything": there, but the quietest */
+.draft-quiet { margin: 8px 0 20px; text-align: center; }
+.draft-option { justify-content: flex-start; }
+.draft-option span { flex: 1; text-align: left; }

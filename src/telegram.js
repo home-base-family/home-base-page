@@ -5,6 +5,7 @@
 //     Unlink, asked twice.
 //   - The other parent's link, read only.
 import { esc, header } from './ui.js';
+import { questionsLink } from './questions.js';
 
 function when(iso) {
   if (!iso) return '';
@@ -135,7 +136,7 @@ export function renderTelegram({ person, other, tg, now = new Date() }) {
       ${mineBody}
       ${tg.error ? `<p class="field-error" id="tg-error" role="alert">${esc(tg.error)}</p>` : ''}
     </section>
-    ${tg.groupSet ? outPanel(tg) : ''}
+    ${tg.groupSet ? questionsLink() + outPanel(tg) : ''}
     <section class="run-panel" id="tg-other" aria-labelledby="tg-other-title">
       <div class="run-status"><h2 class="run-title" id="tg-other-title">${esc(other.name)}’s Telegram</h2>${linkTag(theirs, 'tg-other-tag')}</div>
       <p class="run-sub">${theirs && theirs.linked_at

@@ -14,6 +14,9 @@ import { backupLine, backupDetail } from './backup.js';
 import { statusLine, statusDetail } from './batch.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
+import {
+  renderDrafts, draftsOf, needsMe, uiFor, textError, draftLine, maybeSent, sampleDrafts, DRAFT_LOOKS, NEW_DRAFT_BUTTON, stuck, MAX_TEXT, MAX_FEEDBACK, HOLD_MS,
+} from './drafts.js';
 import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
 import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
@@ -25,6 +28,7 @@ import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { isStage6, openStage6, renderStage6, clickStage6, resetStage6 } from './stage6.js';
+import { openQuestions, renderQuestions, clickQuestions, resetQuestions, sampleQuestions } from './questions.js';
 import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
 import { sampleStage6 } from './sample6.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
@@ -46,6 +50,7 @@ const LOOKS = [
   { id: 'offline', label: 'Can’t reach' },
   { id: 'task', label: 'A task opened' },
   { id: 'task-done', label: 'A task done' },
+  ...DRAFT_LOOKS.map(([id, label]) => ({ id, label })),
   { id: 'areas', label: 'Areas' },
   { id: 'area-kids', label: 'Kids opened' },
   { id: 'area-home', label: 'Home opened' },
@@ -69,6 +74,8 @@ const LOOKS = [
   { id: 'telegram-maybe', label: 'Maybe sent' },
   { id: 'telegram-paused', label: 'Paused' },
   { id: 'telegram-resume', label: 'Resume' },
+  { id: 'telegram-areas', label: 'Question areas' },
+  { id: 'telegram-areas-picked', label: 'Areas picked' },
   { id: 'review', label: 'Weekly review' },
   { id: 'review-answered', label: 'Review answered' },
   { id: 'review-none', label: 'No review yet' },
@@ -115,6 +122,8 @@ const state = {
   run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
   thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
   threadsLook: 'threads',       // sample only: which Threads look is shown
+  drafts: [],                   // drafts_shown: every live draft and the lately sent
+  dr: {},                       // by draft id: the pick, her words and her feedback on this screen
   sys: newSys(),                // System under More: every check, and what went wrong
   tg: newTg(),                  // Telegram under More: switch, links, a linking code
   loadedAt: 0,
@@ -280,6 +289,9 @@ function renderRoute() {
       return {
         html: renderTask({
           item: it, today, working: t.working || '', error: t.error || '',
+          drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf,
+            open: isOpen(it) }),
+          deciding: needsMe(state.drafts, it.id, me().id),
           doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
         }),
       };
@@ -313,6 +325,7 @@ function renderRoute() {
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
       ? renderTelegram({ person: other(), other: me(), tg: state.tg })
       : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
+    case 'telegram-areas': return { html: renderQuestions({ areas: state.areas, back: backLabel() }) };
     case 'review':
     case 'time':
     case 'garden': return { html: renderStage6(r.name, { today, back: backLabel() }) };
@@ -321,7 +334,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)), now: new Date(),
+        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))), now: new Date(),
       });
     }
   }
@@ -333,6 +346,8 @@ function keepThreadInputs() {
   if (run) state.run.text = run.value;
   const post = document.getElementById('post-text');
   if (post) state.thr.postText = post.value;
+  for (const t of document.querySelectorAll('[data-draft-text]')) { const u = state.dr[t.dataset.draftText]; if (u && u.editing) u.text = t.value; }
+  for (const t of document.querySelectorAll('[data-draft-feedback]')) { const u = state.dr[t.dataset.draftFeedback]; if (u) u.feedback = t.value; }
 }
 
 function render() {
@@ -376,6 +391,7 @@ function currentLook() {
   if (state.add) return 'add';
   const r = state.route;
   if (r.name === 'today') return state.look;
+  if (r.name === 'task' && state.draftLook) return state.draftLook;
   if (r.name === 'task' && /^task-(timing|asked)$/.test(state.s6look)) return state.s6look;
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
@@ -387,7 +403,7 @@ function currentLook() {
     if (state.tg.out.length) return 'telegram-maybe';
     return mine && mine.linked_at ? 'telegram-linked' : state.tg.code ? 'telegram-code' : 'telegram';
   }
-  if (isStage6(r.name)) return state.s6look || r.name;
+  if (isStage6(r.name) || (SAMPLE && r.name === 'telegram-areas')) return state.s6look || r.name;
   return r.name;
 }
 
@@ -404,6 +420,8 @@ const stage6Ctx = {
   itemsChanged: () => { edits += 1; if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item
 };
 
+const questionsCtx = { render, toast, areas: () => state.areas, source: () => import('./questions-data.js'), plainError: stage6Ctx.plainError };
+
 function scrollTop() { document.getElementById('scroll').scrollTo({ top: 0 }); }
 
 function go(route) {
@@ -413,7 +431,8 @@ function go(route) {
   if (route.name === 'system' && !SAMPLE) loadPhone();
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
   if (route.name === 'task') openTime(item(route.id), stage6Ctx);
-  if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
+  if (route.name === 'telegram-areas') openQuestions(questionsCtx);
+  else if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
   scrollTop();
 }
 
@@ -448,9 +467,13 @@ function loadSample() {
   state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
   state.threadsLook = 'threads';
   state.tg = sampleTg('telegram');
+  state.draftLook = '';
+  state.dr = {};
+  setDrafts([]);
   state.s6look = '';
   resetStage6(sampleStage6('', state.today));
   resetTime(sampleStage6('', state.today));
+  resetQuestions(sampleQuestions(''));
   state.screen = 'app';
 }
 
@@ -464,6 +487,7 @@ function applySampleLook(look) {
   const routes = {
     task: ['today', [{ name: 'today' }], { name: 'task', id: 's1' }],
     'task-done': ['today', [{ name: 'today' }], { name: 'task', id: 's7' }],
+    ...Object.fromEntries(DRAFT_LOOKS.map(([id]) => [id, ['today', [{ name: 'today' }], { name: 'task', id: 's2' }]])),
     areas: ['areas', [], { name: 'areas' }],
     'area-kids': ['areas', [{ name: 'areas' }], { name: 'area', area: 'Kids' }],
     'area-home': ['areas', [{ name: 'areas' }], { name: 'area', area: 'Home' }],
@@ -487,6 +511,8 @@ function applySampleLook(look) {
     'telegram-maybe': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-paused': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-resume': ['more', [{ name: 'more' }], { name: 'telegram' }],
+    'telegram-areas': ['more', [{ name: 'more' }, { name: 'telegram' }], { name: 'telegram-areas' }],
+    'telegram-areas-picked': ['more', [{ name: 'more' }, { name: 'telegram' }], { name: 'telegram-areas' }],
     review: ['more', [{ name: 'more' }], { name: 'review' }],
     'review-answered': ['more', [{ name: 'more' }], { name: 'review' }],
     'review-none': ['more', [{ name: 'more' }], { name: 'review' }],
@@ -505,10 +531,12 @@ function applySampleLook(look) {
   } else if (routes[look]) {
     const [tab, stack, route] = routes[look];
     state.tab = tab; state.stack = stack; state.route = route;
+    if (look.startsWith('draft')) { state.draftLook = look; setDrafts(sampleDrafts(look)); }
     if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
     if (route.name === 'task') { state.s6look = look; resetTime(sampleStage6(look, state.today)); openTime(item(route.id), stage6Ctx); }
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
+    if (route.name === 'telegram-areas') { state.s6look = look; resetQuestions(sampleQuestions(look)); openQuestions(questionsCtx); }
     if (route.name === 'system') state.sys = { ...newSys(), health: sampleHealth(look === 'system'), phone: { is: look === 'system' ? 'off' : 'on', working: false, error: '', note: '' } };
   } else {
     state.tab = 'today';
@@ -536,10 +564,11 @@ async function loadAll({ quiet = false } = {}) {
     const session = await api.currentSession();
     if (no !== loadNo) return;
     if (!session) { state.screen = 'signin'; render(); return; }
-    const [person, people, areas, items, cards, backup, out, pause, health] = await Promise.all([
+    const [person, people, areas, items, cards, backup, out, pause, health, drafts] = await Promise.all([
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => (quiet ? state.cards : null)),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
       api.loadTelegramPause().catch(() => null), api.loadSystemHealth().catch(() => null),
+      api.loadDrafts().catch(() => state.drafts),
     ]);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
@@ -552,6 +581,9 @@ async function loadAll({ quiet = false } = {}) {
     if (pause) Object.assign(state.tg, pause);
     if (health || !quiet) state.sys.health = health;   // a quiet read that failed keeps what was known (each check says when)
     Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
+    keepThreadInputs();
+    setDrafts(drafts);
+    if (!SAMPLE && Date.now() - triedStuck >= STUCK_AGAIN_MS) { triedStuck = Date.now(); setTimeout(sendStuck, 0); }
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
     if (state.look === 'offline') state.look = 'today';
@@ -635,14 +667,14 @@ async function doSignOut() {
   try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
   // Nothing of this parent's stays for the next one on this phone, typed text included.
   loadNo += 1;
-  resetStage6();
+  resetStage6(); resetQuestions();
   resetTime();
-  clearTimeout(pollTimer); clearInterval(waitTimer); clearInterval(resendTimer);
+  clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer);
   document.getElementById('screen').innerHTML = '';
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
-    cards: null, presses: [], tg: newTg(), sys: newSys(), loadedAt: 0,
+    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), loadedAt: 0,
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
@@ -670,6 +702,7 @@ const CHANGES = {
       : 'Moved to later. It is still here when you need it.') },
 };
 
+const WILL_NOT_GO = ['waiting', 'redraft asked'];   // a draft in one of these, on a closed task, is never sent
 async function applyChange(id, kind, quiet = false) {
   const it = item(id);
   let updated;
@@ -685,6 +718,19 @@ async function applyChange(id, kind, quiet = false) {
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   if (!quiet) toast(CHANGES[kind].saved(updated));
+  // Closing a task ends an email still waiting on it (the server clears any approval): say so, and read the drafts again.
+  const its = draftsOf(state.drafts, id);
+  // Only the server knows whether it had already taken the email to send it, so nothing is promised before that read.
+  const open = its.filter((d) => d.channel === 'email' && WILL_NOT_GO.concat('approved').includes(d.state)).map((d) => d.id);
+  if (SAMPLE) { if (kind === 'done' && open.length) toast('Its email will not be sent.'); }
+  else if (its.length && (kind === 'done' || kind === 'reopen')) {
+    rereadDrafts().then((rows) => {
+      if (kind !== 'done' || !open.length || !me()) return;
+      const now = rows && open.map((x) => rows.find((r) => r.id === x)).filter(Boolean);
+      if (now && now.every((d) => WILL_NOT_GO.includes(d.state))) toast('Its email will not be sent.');
+      else toast(now ? 'Its email may already have gone. Open the task to see.' : 'Home Base could not check whether its email went. Open the task to see.', 'error');
+    });
+  }
   if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
   return updated;
 }
@@ -910,6 +956,7 @@ async function pollOnce() {
       const after = latest(state.presses);
       if (after && before && after.fire_id === before.fire_id && after.shown_status !== before.shown_status) {
         state.cards = await api.loadThreads().catch(() => state.cards);
+        await rereadDrafts();
       }
     }
   } catch { /* keep the last good state; the next read tries again */ }
@@ -959,6 +1006,127 @@ async function doPress() {
     if (api) state.presses = await api.loadPresses(me().space).catch(() => state.presses);
   }
   r.working = false;
+  render();
+  schedulePoll();
+  startWaitTicker();
+}
+
+// ---------- Drafts: pick, change, approve, ask again (Stage 4c) ----------
+
+let sendTimer = null;           // a redraft asked for while the one-minute lock holds
+let triedStuck = 0;             // when stuck emails were last tried: on opening, and on coming back after ten minutes
+const STUCK_AGAIN_MS = 600000;
+
+// New rows from the database. What she typed stays while the draft is the same version; a draft that changed
+// while she was looking at it starts afresh and cannot be approved for three seconds.
+function setDrafts(rows) {
+  const showing = state.route.name === 'task' ? state.route.id : '';
+  const name = (id) => state.people.find((p) => p.id === id)?.name || '';
+  state.drafts = (rows || []).map((d) => ({ ...d, sender_name: d.sender_name || name(d.sends_as) }));
+  const dr = {};
+  for (const d of state.drafts) {
+    dr[d.id] = uiFor(state.dr[d.id], d, { showing: d.item_id === showing });
+    if (dr[d.id].holdUntil > Date.now()) setTimeout(render, HOLD_MS + 50);
+  }
+  state.dr = dr;
+}
+async function rereadDrafts() {
+  const rows = await api.loadDrafts().catch(() => null);
+  if (!rows || !me()) return null;
+  keepThreadInputs();
+  setDrafts(rows);
+  if (state.screen === 'app' && ['task', 'today'].includes(state.route.name) && !state.add) render();
+  return rows;
+}
+
+const DRAFT_SAID = { unapprove: 'Your approval is taken back. Nothing is sent.', redraft: 'Asked. A new draft comes with your next run.',
+  drop: 'Nothing will be sent.', 'was-sent': 'Noted: it was sent.', 'not-sent': 'Noted: it was not sent. Approve it again to try once more.' };
+
+async function draftTap(id, what) {
+  const d = state.drafts.find((x) => x.id === id);
+  const u = state.dr[id];
+  if (!d || !u || u.working) return;
+  keepThreadInputs();
+  u.error = '';
+  if (what === 'edit') { u.editing = true; u.before = u.text; render(); document.querySelector(`[data-draft-text="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (what === 'approve') {
+    if (u.holdUntil > Date.now()) return;
+    u.error = textError(u.text, MAX_TEXT, 'There are no words to approve.');
+  }
+  if (what === 'redraft') u.error = textError(u.feedback, MAX_FEEDBACK, 'Say what to change.');
+  if (u.error) { render(); return; }
+  const text = what === 'approve' ? u.text : u.feedback.trim();
+  let out = { state: d.channel === 'email' ? 'sent' : 'approved' };
+  u.working = what;
+  render();
+  try {
+    if (SAMPLE) await new Promise((res) => setTimeout(res, 300));
+    else if (what === 'approve' || what === 'send-now') out = await api.sendDraft(d, what === 'approve' ? text : undefined);
+    else await api.draftDo(what, d, text);
+    edits += 1;
+    delete state.dr[id];   // the version moved on by her own hand, not under it
+    const rows = SAMPLE ? null : await api.loadDrafts().catch(() => null);
+    if (!me()) return;     // signed out meanwhile
+    // Saved. If the list could not be read again, show what was saved.
+    const now = new Date().toISOString();
+    const sent = { state: { 'waiting to go': 'approved', 'not sent': 'waiting', refused: d.state }[out.state] || out.state, sent_at: now, claimed_at: now, approved_at: now };
+    const change = { approve: { ...sent, chosen_text: text }, 'send-now': sent, unapprove: { state: 'waiting', approved_at: null },
+      redraft: { state: 'redraft asked', feedback: text, feedback_at: now }, 'was-sent': { state: 'sent', sent_at: now },
+      'not-sent': { state: 'waiting', claimed_at: null, approved_at: null } }[what];
+    setDrafts(rows || (what === 'drop' ? state.drafts.filter((x) => x.id !== id) : state.drafts.map((x) => (x.id === id ? { ...x, ...change } : x))));
+    if (what === 'approve' || what === 'send-now') {
+      if (out.state === 'sent') toast('Sent, in these exact words.');
+      else if (out.state === 'approved') toast('Approved. Now send it yourself.');
+      else {
+        const said = { 'waiting to go': `Approved, but not sent yet. ${out.reason || ''}`, 'not sent': `Not sent. ${out.reason || ''} Approve it again to try once more.`,
+          'maybe sent': 'It may have been sent. Look in your sent mail.', refused: out.reason || '' }[out.state] || 'Look below for where it stands.';
+        if (state.dr[id]) state.dr[id].error = said.trim();
+        toast(said.trim(), 'error');
+      }
+    } else toast(DRAFT_SAID[what]);
+    if (what === 'redraft') pressRedraft(d.item_id);
+  } catch (err) {
+    const msg = api ? api.draftError(err) : 'That was not saved. Try again.';
+    // Trouble while sending: it may have gone through all the same. Show where it stands; her words stay if that can't be read.
+    if (!SAMPLE && (what === 'approve' || what === 'send-now') && !(err.answered && err.status === 400)) {
+      const rows = await api.loadDrafts().catch(() => null);
+      if (rows && me()) { delete state.dr[id]; setDrafts(rows); }
+    }
+    if (!state.dr[id]) await rereadDrafts();
+    if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg });
+    toast(msg, 'error');
+    if (api && /changed since/.test(msg)) await rereadDrafts();
+  }
+  render();
+}
+
+// An approval is for now: what got stuck is tried again as soon as the app opens. The server sends each at most once.
+async function sendStuck() {
+  for (const d of stuck(state.drafts, me()?.id)) if (me()) await draftTap(d.id, 'send-now');
+}
+
+// Start my own task, so a change she asked for does not wait for the next batch (WF8). The press carries no words. While the
+// one-minute lock holds, or a run is going, it waits; if the page is closed first, the next batch picks it up.
+async function pressRedraft(itemId) {
+  clearTimeout(sendTimer);
+  const wait = currentWait();
+  if (wait > 0) {
+    sendTimer = setTimeout(() => {
+      if (me() && state.drafts.some((d) => d.sends_as === me().id && d.state === 'redraft asked')) pressRedraft(itemId);
+    }, (wait + 1) * 1000);
+    render();
+    return;
+  }
+  if (SAMPLE) { toast('In the real app this starts your run.'); return; }
+  try {
+    const out = await api.pressNow(NEW_DRAFT_BUTTON, null, itemId);
+    if (out.outcome !== 'started') toast(`${out.reason || 'The run could not be started.'} The new draft comes with your next batch.`, 'error');
+  } catch (err) {
+    if (me()) toast(api.pressError(err), 'error');
+  }
+  if (!me()) return;
+  edits += 1;
+  state.presses = await api.loadPresses(me().space).catch(() => state.presses);
   render();
   schedulePoll();
   startWaitTicker();
@@ -1098,6 +1266,7 @@ function onClick(e) {
   }
 
   if (d.time) { clickTime(d, stage6Ctx); return; }
+  if (d.q) { clickQuestions(d, questionsCtx); return; }
   if (d.s6) { clickStage6(d, stage6Ctx); return; }
   if (d.back) { back(); return; }
   if (d.sym) { symbolChoices(d.sym, b); return; }
@@ -1116,6 +1285,13 @@ function onClick(e) {
   if (d.stuckCancel) { Object.assign(state.thr, { stuckFor: '', stuckError: '' }); render(); return; }
   if (d.toggleDone) { toggleDone(d.toggleDone); return; }
   if (d.tgAgain) { tgAgain(Number(d.tgAgain)); return; }
+  if (d.draftPick !== undefined) {
+    const u = state.dr[d.draft]; const row = state.drafts.find((x) => x.id === d.draft);
+    if (u && row) { keepThreadInputs(); Object.assign(u, { pick: Number(d.draftPick), text: row.approaches[Number(d.draftPick)], editing: false, error: '' }); }
+    render();
+    return;
+  }
+  if (d.draftDo) { draftTap(d.draft, d.draftDo); return; }
   if (d.option !== undefined) { state.route = { ...state.route, chosen: Number(d.option) }; render(); return; }
 
   switch (b.id) {
@@ -1142,6 +1318,7 @@ function onClick(e) {
     case 'tg-unlink-yes': tgUnlink(); return;
     case 'tg-resume': tgResume(); return;
     case 'status-line':
+      if (!SAMPLE && draftLine(state.drafts, me().id)) { go({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { go({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { go({ name: 'telegram' }); return; }
       toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');

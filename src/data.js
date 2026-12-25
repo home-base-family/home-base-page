@@ -2,6 +2,7 @@
 // and writes only what the access rules allow a signed-in parent.
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ } from './config.js';
+import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
 
 export const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -214,8 +215,8 @@ export async function loadPresses(space) {
 // the typed text, then starts my own task. supabase-js sends the sign-in itself.
 // Its answer: { outcome: started | refused | failed, fire_id, reason, wait_seconds, runs_today }.
 export const PRESS_TIMEOUT_MS = 45000;
-export async function pressNow(button, text) {
-  const call = db.functions.invoke('fire', { body: { button, text: text || null } });
+export async function pressNow(button, text, itemId = null) {
+  const call = db.functions.invoke('fire', { body: { button, text: text || null, ...(itemId ? { item_id: itemId } : {}) } });
   let timer;
   const late = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error('No answer'), { kind: 'timeout' })), PRESS_TIMEOUT_MS);
@@ -278,6 +279,58 @@ export async function loadBatch(space, today) {
     .order('slot', { ascending: true }).limit(1);   // by name: evening, midday, morning, so the latest slot first
   if (error) throw error;
   return data && data.length ? data[0] : null;
+}
+
+// ---------- Drafts and approval (Stage 4c) ----------
+
+// Every live draft, and those sent in the last 36 hours (drafts_shown works out where each stands).
+const DRAFT_FIELDS = 'id, item_id, channel, recipient_label, send_to, subject, approaches, chosen_text, version, sends_as, '
+  + 'approved_at, feedback, feedback_at, claimed_at, sent_at, send_note, state, approval_ran_out, new_address, edited_at, created_at';
+export async function loadDrafts() {
+  const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
+  const { data, error } = await db.from('drafts_shown').select(DRAFT_FIELDS)
+    .is('dropped_at', null).or(`sent_at.is.null,sent_at.gte.${since}`).order('created_at', { ascending: true }).limit(200);
+  if (error) throw error;
+  if (!DRAFT_CHECKS_ON || !data.length) return data;
+  // A look that cannot be read is left out; the drafts themselves still show.
+  const looks = await db.from('draft_checks_shown').select('draft_id, version, checked_at, answered, calendar_read, offered, taken').limit(200);
+  return withChecks(data, looks.error ? [] : looks.data);
+}
+// Approve: exactly the words on the screen, for the version on the screen, and the server sends them at once. The database
+// refuses anything else. With no text: send what is already approved. Answers { state, reason }.
+const SEND_TIMEOUT_MS = 60000;
+export async function sendDraft(d, text) {
+  const body = text === undefined ? { id: d.id } : { id: d.id, version: d.version, text, subject: d.subject };
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Failed to fetch')), SEND_TIMEOUT_MS); });
+  let res;
+  try { res = await Promise.race([db.functions.invoke('send', { body }), late]); } finally { clearTimeout(timer); }
+  if (!res.error) return res.data;
+  if (res.error.name === 'FunctionsHttpError' && res.error.context) {
+    const b = await res.error.context.json().catch(() => ({}));
+    throw Object.assign(new Error(b.message || ''), { answered: true, status: res.error.context.status });
+  }
+  throw new Error('Failed to fetch');
+}
+export async function draftDo(what, d, text) {
+  const calls = {
+    unapprove: ['unapprove_draft', { p_id: d.id }],
+    redraft: ['ask_redraft', { p_id: d.id, p_feedback: text }],
+    drop: ['drop_draft', { p_id: d.id }],
+    'was-sent': ['settle_draft', { p_id: d.id, p_was_sent: true }],
+    'not-sent': ['settle_draft', { p_id: d.id, p_was_sent: false }],
+  };
+  const { data, error } = await db.rpc(...calls[what]);
+  if (error) throw error;
+  return data;
+}
+// The database's own refusals are plain sentences; anything else gets the general one.
+export function draftError(err) {
+  const m = String(err?.message || '');
+  if (err?.answered && err.status !== 400) return m || 'That did not work. Try again.';
+  if (/^approval refused: only the person/.test(m)) return 'Only the person it goes out in the name of can approve it.';
+  if (/^(This draft|This message|This task|Refused:|Say |That draft|There is nothing|Only the person)/.test(m)) return m;
+  return plainError(err, 'change');
 }
 
 // The backup's health for Today's line (migration 31; parents only).
