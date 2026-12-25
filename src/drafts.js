@@ -50,6 +50,20 @@ export const draftsOf = (drafts, itemId) => (drafts || []).filter((d) => d.item_
 export const needsMe = (drafts, itemId, meId) => draftsOf(drafts, itemId).some((d) => d.sends_as === meId
   && (['waiting', 'redraft asked', 'maybe sent'].includes(d.state) || (d.state === 'approved' && d.channel === 'email')));   // an email that is stuck: closing the task would end it
 
+// Another email to the same address about the same task: sent, on its way, or waiting for the other parent. Two would reach
+// the same person, so she is told before she approves. (The database keeps one live draft for each parent and address.)
+export function twinLine(d, all, meId) {
+  if (d.channel !== 'email') return '';
+  const same = (all || []).filter((o) => o.id !== d.id && o.item_id === d.item_id && o.channel === 'email' && String(o.send_to).toLowerCase() === String(d.send_to).toLowerCase());
+  const has = (...states) => same.filter((o) => states.includes(o.state)).pop();
+  const who = (o) => (o.sends_as === meId ? 'You' : esc(o.sender_name));
+  const gone = has('sent', 'sending'); const maybe = has('maybe sent'); const yes = has('approved'); const waits = same.find((o) => o.sends_as !== meId && ['waiting', 'redraft asked'].includes(o.state));
+  if (gone) return `${who(gone)} already sent an email to this address about this. Read it on this screen first, so they don’t get two.`;
+  if (maybe) return `${who(maybe)} may already have sent an email to this address about this. Find out first, so they don’t get two.`;
+  if (yes) return `${who(yes)} already approved an email to this address about this, and it goes out soon. Read it on this screen first, so they don’t get two.`;
+  return waits ? `${who(waits)} has one waiting too, to the same address. Decide together who sends, so they don’t get two.` : '';
+}
+
 const words = (t) => `<p class="draft-words" dir="auto">${esc(t)}</p>`;
 function where(d) {
   return `<dl class="facts draft-to">
@@ -61,7 +75,7 @@ function where(d) {
 const panel = (title, line, cls = '') => `<div class="draft-panel ${cls}"><h2>${title}</h2>${line ? `<p>${line}</p>` : ''}</div>`;
 const spin = '<span class="spinner" aria-hidden="true"></span>';
 
-function one(d, k, { ui, meId, timeOf, open, now }) {
+function one(d, k, { ui, meId, timeOf, open, now, all }) {
   const mine = d.sends_as === meId;
   const id = (s) => `draft-${k}-${s}`;
   const busy = ui.working ? 'disabled' : '';
@@ -106,7 +120,8 @@ function one(d, k, { ui, meId, timeOf, open, now }) {
   // Home Base sends email only, so for the other channels "never sent here" would always be true and say nothing.
   const fresh = d.new_address && d.channel === 'email'
     ? panel('A new address', 'Home Base has never sent an email here for you. Check the address before you approve.', 'is-warn') : '';
-  return `${top}${where(d)}${fresh}
+  const twin = twinLine(d, all, meId);
+  return `${top}${where(d)}${fresh}${twin ? panel('Two emails about this', twin, 'is-warn') : ''}
     <h2 class="draft-heading">${n > 1 ? 'Choose a reply' : 'The words'}</h2>
     ${options}${editor}${checkHtml(d.check, timeOf, now)}${err}
     ${btn('approve', 'Approve these exact words', 'btn-primary btn-wide', busy || (held ? 'disabled' : ''))}
@@ -118,7 +133,7 @@ function one(d, k, { ui, meId, timeOf, open, now }) {
 }
 
 export function renderDrafts({ drafts, uis, meId, timeOf, open = true, now = Date.now() }) {
-  const html = drafts.map((d, i) => one(d, i + 1, { ui: uis[d.id] || newDraftUi(d), meId, timeOf, open, now }))
+  const html = drafts.map((d, i) => one(d, i + 1, { ui: uis[d.id] || newDraftUi(d), meId, timeOf, open, now, all: drafts }))
     .filter(Boolean).map((h) => `<section class="draft">${h}</section>`).join('');
   return html ? `<div class="drafts">${html}</div>` : '';
 }

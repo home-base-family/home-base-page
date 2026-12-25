@@ -575,6 +575,9 @@ async function loadAll({ quiet = false } = {}) {
       api.loadPresses(person.space).catch(() => state.presses),
       api.loadBatch(person.space, today).catch(() => (state.batch && state.batch.batch_date === today ? state.batch : null)),
     ]);
+    // A message that may have been sent, on a task closed too long ago to be in the list: Today's line must be able to open it.
+    const lost = [...new Set((drafts || []).filter((d) => ['sending', 'maybe sent'].includes(d.state) && !items.some((i) => i.id === d.item_id)).map((d) => d.item_id))];
+    if (lost.length) items.push(...await api.loadItemsById(lost).catch(() => []));
     if (no !== loadNo) return;
     if (edits !== editsBefore) { loadAll({ quiet }); return; }
     if (out) state.tg.out = out;
@@ -669,7 +672,7 @@ async function doSignOut() {
   loadNo += 1;
   resetStage6(); resetQuestions();
   resetTime();
-  clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer);
+  clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
   document.getElementById('screen').innerHTML = '';
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
@@ -1016,6 +1019,7 @@ async function doPress() {
 let sendTimer = null;           // a redraft asked for while the one-minute lock holds
 let triedStuck = 0;             // when stuck emails were last tried: on opening, and on coming back after ten minutes
 const STUCK_AGAIN_MS = 600000;
+const LOOK_AGAIN_MS = 60000;    // after a lost connection: longer than the server ever needs for one email
 
 // New rows from the database. What she typed stays while the draft is the same version; a draft that changed
 // while she was looking at it starts afresh and cannot be approved for three seconds.
@@ -1029,12 +1033,37 @@ function setDrafts(rows) {
     if (dr[d.id].holdUntil > Date.now()) setTimeout(render, HOLD_MS + 50);
   }
   state.dr = dr;
+  // "Being sent now" lasts two minutes at most (drafts_shown): look again then, so it never stays on the screen.
+  const going = state.drafts.filter((d) => d.state === 'sending').map((d) => new Date(d.claimed_at).getTime() + 122000 - Date.now());
+  if (going.length) lookAgain(Math.min(Math.max(Math.min(...going), 5000), 122000));
 }
+let againTimer = null;
+function lookAgain(ms) { clearTimeout(againTimer); againTimer = setTimeout(async () => {
+  if (!me() || SAMPLE) return;
+  if (!await rereadDrafts() && lostOnes().length) lookAgain(LOOK_AGAIN_MS);   // still offline: again later, or when the connection returns
+}, ms); }
+const lostOnes = () => Object.values(state.dr).filter((u) => u.error === LOST && !u.working);
+function onOnline() { if (me() && !SAMPLE && lostOnes().length) rereadDrafts(); }
+// A minute after the connection was lost, the list says for sure: a draft still waiting never got there. Before that, it may be on its way.
+// asked: when this list was asked for. A slow answer shows how it stood then, not now.
+function settleLost(asked) {
+  for (const d of state.drafts) {
+    const u = state.dr[d.id];
+    if (!u || u.working || u.error !== LOST) continue;
+    const left = (u.lostAt || 0) + LOOK_AGAIN_MS - asked;
+    if (!['waiting', 'redraft asked'].includes(d.state)) u.error = '';
+    else if (left <= 0) u.error = 'It did not go. Approve it again to send it.';
+    else lookAgain(left + 50);
+  }
+}
+const LOST = 'The connection was lost, so it may have gone or may still go. Don’t send it yourself: Home Base looks again in a minute, or when you are back online.';
 async function rereadDrafts() {
+  const asked = Date.now();
   const rows = await api.loadDrafts().catch(() => null);
   if (!rows || !me()) return null;
   keepThreadInputs();
   setDrafts(rows);
+  settleLost(asked);
   if (state.screen === 'app' && ['task', 'today'].includes(state.route.name) && !state.add) render();
   return rows;
 }
@@ -1078,7 +1107,7 @@ async function draftTap(id, what) {
       if (out.state === 'sent') toast('Sent, in these exact words.');
       else if (out.state === 'approved') toast('Approved. Now send it yourself.');
       else {
-        const said = { 'waiting to go': `Approved, but not sent yet. ${out.reason || ''}`, 'not sent': `Not sent. ${out.reason || ''} Approve it again to try once more.`,
+        const said = { 'waiting to go': `Approved, but not sent yet. ${out.reason || ''}`, 'not sent': `Not sent. ${out.reason || ''}${/new draft|Google setup/.test(out.reason || '') ? '' : ' Approve it again to try once more.'}`,
           'maybe sent': 'It may have been sent. Look in your sent mail.', refused: out.reason || '' }[out.state] || 'Look below for where it stands.';
         if (state.dr[id]) state.dr[id].error = said.trim();
         toast(said.trim(), 'error');
@@ -1086,16 +1115,21 @@ async function draftTap(id, what) {
     } else toast(DRAFT_SAID[what]);
     if (what === 'redraft') pressRedraft(d.item_id);
   } catch (err) {
-    const msg = api ? api.draftError(err) : 'That was not saved. Try again.';
+    let msg = api ? api.draftError(err) : 'That was not saved. Try again.';
     // Trouble while sending: it may have gone through all the same. Show where it stands; her words stay if that can't be read.
     if (!SAMPLE && (what === 'approve' || what === 'send-now') && !(err.answered && err.status === 400)) {
       const rows = await api.loadDrafts().catch(() => null);
       if (rows && me()) { delete state.dr[id]; setDrafts(rows); }
+      if (!err.answered && d.channel === 'email') {
+        if (rows && rows.find((x) => x.id === id)?.state === 'sent') { edits += 1; toast('Sent, in these exact words.'); render(); return; }
+        msg = LOST;
+        lookAgain(LOOK_AGAIN_MS);
+      }
     }
     if (!state.dr[id]) await rereadDrafts();
-    if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg });
+    if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg, lostAt: msg === LOST ? Date.now() : 0 });
     toast(msg, 'error');
-    if (api && /changed since/.test(msg)) await rereadDrafts();
+    if (api && /changed since|already sent|already taken|already dropped/.test(msg)) await rereadDrafts();
   }
   render();
 }
@@ -1545,6 +1579,7 @@ async function tgUnlink() {
 // ---------- Start ----------
 
 shell();
+window.addEventListener('online', onOnline);
 document.addEventListener('click', onClick);
 attachSwipe(document, { selector: '#today-cards .card', onChoice: swipeToday, can: (id, choice) => { const it = item(id); return Boolean(it) && it.state !== 'done' && !state.listWorking && (choice === 'done' || !IN_LATER(it, state.today)); } });
 document.addEventListener('submit', onSubmit);

@@ -109,6 +109,13 @@ export async function loadItems() {
   return data.reverse().map(flat);
 }
 
+// Items by their ids, closed long ago or not: a message that may have been sent still needs its task.
+export async function loadItemsById(ids) {
+  const { data, error } = await db.from('items').select(ITEM_FIELDS).in('id', ids);
+  if (error) throw error;
+  return data.map(flat);
+}
+
 export async function loadAreas() {
   const { data, error } = await db.from('areas').select('id, name, sort_order, parent_area_id').order('sort_order');
   if (error) throw error;
@@ -302,9 +309,10 @@ const SEND_TIMEOUT_MS = 60000;
 export async function sendDraft(d, text) {
   const body = text === undefined ? { id: d.id } : { id: d.id, version: d.version, text, subject: d.subject };
   let timer;
-  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Failed to fetch')), SEND_TIMEOUT_MS); });
+  const stop = new AbortController();   // given up on: cancelled too, so a tap held up on a weak signal cannot still go later
+  const late = new Promise((_, reject) => { timer = setTimeout(() => { stop.abort(); reject(new Error('Failed to fetch')); }, SEND_TIMEOUT_MS); });
   let res;
-  try { res = await Promise.race([db.functions.invoke('send', { body }), late]); } finally { clearTimeout(timer); }
+  try { res = await Promise.race([db.functions.invoke('send', { body, signal: stop.signal }), late]); } finally { clearTimeout(timer); }
   if (!res.error) return res.data;
   if (res.error.name === 'FunctionsHttpError' && res.error.context) {
     const b = await res.error.context.json().catch(() => ({}));
