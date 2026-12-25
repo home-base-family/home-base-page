@@ -125,7 +125,11 @@ export async function loadPeople() {
 // parent taps again: if the first try was saved and only its answer was lost, the second finds it, not a double.
 export async function addItem(row) {
   const { data, error } = await db.from('items').insert(row).select(ITEM_FIELDS).single();
-  if (error && error.code === '23505' && row.id) return getItem(row.id);
+  if (error && error.code === '23505' && row.id) {
+    const there = await getItem(row.id);
+    // Saved long enough ago to be finished: these are the same words for a new thing.
+    return there.state === 'done' || there.state === 'dropped' ? addItem({ ...row, id: crypto.randomUUID() }) : there;
+  }
   if (error) throw error;
   return flat(data);
 }
@@ -151,11 +155,13 @@ export async function getItem(id) {
 // Items are never deleted: done, later and dropped are states.
 // `was` is the item as the parent saw it. If it was closed, reopened or (for Not now) handed over since, on another
 // phone or by Claude, nothing is changed and the error's kind is 'changed'.
-export async function changeItem(id, patch, was) {
+// `still` (an Undo): only if it is exactly as `was`, with the same owner.
+export async function changeItem(id, patch, was, { still = false } = {}) {
   let q = db.from('items').update(patch).eq('id', id);
   if (was.state === 'done' || was.state === 'dropped') q = q.eq('state', was.state);
   else q = q.not('state', 'in', '(done,dropped)');
-  if (patch.state === 'later') q = q.eq('owner_id', was.owner_id);
+  if (patch.state === 'later' || still) q = q.eq('owner_id', was.owner_id);
+  if (still) { q = q.eq('state', was.state); if (was.put_off_on) q = q.eq('put_off_on', was.put_off_on); }
   const { data, error } = await q.select(ITEM_FIELDS).single();
   if (error && error.code === 'PGRST116') throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
   if (error) throw error;
@@ -167,6 +173,8 @@ export const MARK_DONE = { state: 'done', close_rule: 'confirmed' };
 export const MARK_NOT_DONE = { state: 'to do', close_rule: null, close_note: null };
 // put_off_on takes a due item off Today for this one day (it is back tomorrow).
 export const notNow = () => ({ state: 'later', plate_on: null, put_off_on: householdToday() });
+// Takes a Done back to where the item stood, such as waiting on others.
+export const backFromDone = (before) => ({ state: before.state, close_rule: null, close_note: null });
 // DRAFT (stage/buttons): takes a Not now back. Not now changes exactly these three fields, so putting back what they
 // held is the whole undo. `before` is the item as it was when Not now was pressed.
 export const backFromNotNow = (before) => ({ state: before.state, plate_on: before.plate_on ?? null, put_off_on: before.put_off_on ?? null });
@@ -254,6 +262,7 @@ export async function postCard(thread, body, space, id) {
   if (error && error.code === '23505') {
     const again = await db.from('thread_cards').select(CARD_FIELDS).eq('id', id).single();
     if (again.error) throw again.error;
+    if (again.data.state === 'done') return postCard(thread, body, space, crypto.randomUUID());   // the same words, for a new note
     return again.data;
   }
   if (error) throw error;

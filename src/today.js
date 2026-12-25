@@ -23,6 +23,9 @@ export const ACTION_LABEL = {
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
 // Not now, tapped today: off Today for the rest of the day, even if due or overdue. Back tomorrow if it is due.
 export const PUT_OFF_TODAY = (i, today) => i.state === 'later' && i.put_off_on === today;
+// In Later and not back yet, so Not now has nothing to do. One that is due again can be put off again.
+export const IN_LATER = (i, today) => i.state === 'later' && (PUT_OFF_TODAY(i, today)
+  || !((i.due_on && i.due_on <= today) || (i.plate_on && i.plate_on <= today)));
 // Not on a batch's plate any more: put off today, or in Later with no plate date and nothing due by today.
 const PUT_OFF = (i, today) => PUT_OFF_TODAY(i, today) || (i.state === 'later' && !i.plate_on && !(i.due_on && i.due_on <= today));
 export function computeLists(items, today, batch = null, byId = null) {

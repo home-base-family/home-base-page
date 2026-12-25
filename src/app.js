@@ -9,7 +9,7 @@ import { attachSwipe } from './swipe.js';
 import { openChoices } from './choices.js';
 import { corner } from './ornaments/corner.js';
 import { icon } from './icons.js';
-import { renderToday, computeLists } from './today.js';
+import { IN_LATER, renderToday, computeLists } from './today.js';
 import { backupLine, backupDetail } from './backup.js';
 import { statusLine, statusDetail } from './batch.js';
 import { renderSignin } from './signin.js';
@@ -698,8 +698,7 @@ async function changedMeanwhile() {
 }
 
 // DRAFT (stage/buttons, not live): a swipe on a Today card. Right is done, left is not now.
-// Done is taken back with "reopen". Not now is taken back by putting back the three fields it changed
-// (api.backFromNotNow), and only if the item is still as the swipe left it: a change made since then wins.
+// Undo puts back what the swipe changed (api.backFromDone, api.backFromNotNow), and only if the item is still as the swipe left it: a change made since then wins.
 // The hint is shown until the first swipe or the first choice made from a symbol. Only a yes-or-no is kept on the phone, nothing about the household.
 const swipeHint = { key: 'hb-swipe-hint-seen', mem: false,
   seen() { if (this.mem) return true; try { return localStorage.getItem(this.key) === '1'; } catch { return false; } },
@@ -710,32 +709,37 @@ function symbolChoices(id, from) {
   const it = item(id);
   if (!it || state.listWorking) return;
   const rows = it.state === 'done' ? [{ id: 'reopen', label: 'Mark not done', sub: 'It goes back on your list' }]
-    : [{ id: 'done', label: 'Done' }, ...(it.state === 'later' ? [] : [{ id: 'later', label: 'Not now', sub: 'It leaves today. Its date does not change' }])];
+    : [{ id: 'done', label: 'Done' }, ...(IN_LATER(it, state.today) ? [] : [{ id: 'later', label: 'Not now', sub: 'It leaves today. Its date does not change' }])];
   rows.push({ id: 'open', label: 'Open it', sub: 'See the whole task' });
   openChoices({ title: it.title, rows, from, onPick: (c) => {
     if (c === 'open') go({ name: 'task', id });
+    else if ((item(id)?.state === 'done') !== (it.state === 'done')) toast(LEFT_ALONE, 'error');   // the list was read again behind the sheet
     else if (c === 'reopen') { swipeHint.done(); toggleDone(id); }
     else { swipeHint.done(); swipeToday(id, c, false); }
   } });
 }
 
-async function undoNotNow(id, before, after) {
+const LEFT_ALONE = 'It has changed since then, so it was left as it is.';
+// Undo waits for a change that is still saving, then puts back what the swipe changed, only if the item is still as the
+// swipe left it: with the same owner, and not changed by the other phone, a run or another tap.
+async function undoSwipe(id, before, after) {
+  const who = me()?.id;
+  while (state.listWorking) await new Promise((r) => setTimeout(r, 100));
+  if (state.screen !== 'app' || me()?.id !== who) return;   // signed out meanwhile
   const now = item(id);
-  // Changed since the swipe (by the other phone, a run, or another tap): leave it as it is and say so.
-  if (!now || now.state !== after.state || now.put_off_on !== after.put_off_on || now.plate_on !== after.plate_on) { toast('It has changed since then, so it was left as it is.', 'error'); return; }
-  if (state.listWorking) return;
+  if (!now || ['state', 'closed_at', 'put_off_on', 'plate_on', 'owner_id'].some((k) => (now[k] ?? null) !== (after[k] ?? null))) { toast(LEFT_ALONE, 'error'); return; }
+  const wasDone = after.state === 'done';
   state.listWorking = id;
   render();
   try {
-    // The third argument is the item as the swipe left it: the waiting page's changeItem (phone-page-next) needs it,
-    // and refuses the change if the item was closed meanwhile.
-    const back = SAMPLE ? before : await api.changeItem(id, api.backFromNotNow(before), after);
+    const back = SAMPLE ? before : await api.changeItem(id, wasDone ? api.backFromDone(before) : api.backFromNotNow(before), after, { still: true });
     edits += 1;
     state.items = state.items.map((i) => (i.id === id ? back : i));
-    toast('Back on today.');
-    if (typeof DAY_ON !== 'undefined' && DAY_ON && !SAMPLE) refreshDay();   // it counts for today again (only where "choosing the day" is joined in)
+    if (wasDone) openTime(back, stage6Ctx);
+    toast(wasDone ? 'Back on your list.' : 'Back on today.');
+    if (!wasDone && typeof DAY_ON !== 'undefined' && DAY_ON && !SAMPLE) refreshDay();   // it counts for today again (only where "choosing the day" is joined in)
   } catch (err) {
-    if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // closed elsewhere meanwhile: read it again and say so
+    if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // changed elsewhere meanwhile: read it again and say so
     toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
   }
   state.listWorking = '';
@@ -751,8 +755,7 @@ async function swipeToday(id, kind, bySwipe = true) {
   render();
   try {
     const after = await applyChange(id, kind, true);
-    const takeBack = kind === 'done' ? () => toggleDone(id) : () => undoNotNow(id, before, after);
-    toast(kind === 'done' ? 'Done.' : CHANGES.later.saved(after).replace('Moved to later.', 'Not now.'), 'ok', takeBack);
+    toast(kind === 'done' ? 'Done.' : CHANGES.later.saved(after).replace('Moved to later.', 'Not now.'), 'ok', () => undoSwipe(id, before, after));
   } catch (err) {
     if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // closed elsewhere meanwhile: read it again and say so
     toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
@@ -1366,7 +1369,7 @@ async function tgUnlink() {
 
 shell();
 document.addEventListener('click', onClick);
-attachSwipe(document, { selector: '#today-cards .card', onChoice: swipeToday, can: (id, choice) => { const it = item(id); return Boolean(it) && it.state !== 'done' && !state.listWorking && (choice === 'done' || it.state !== 'later'); } });
+attachSwipe(document, { selector: '#today-cards .card', onChoice: swipeToday, can: (id, choice) => { const it = item(id); return Boolean(it) && it.state !== 'done' && !state.listWorking && (choice === 'done' || !IN_LATER(it, state.today)); } });
 document.addEventListener('submit', onSubmit);
 document.addEventListener('keydown', onKey);
 document.addEventListener('visibilitychange', onVisible);

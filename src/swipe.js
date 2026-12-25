@@ -25,11 +25,14 @@ export function attachSwipe(root, { selector, onChoice, can = () => true }) {
   };
   root.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.(selector);
+    if (!e.isPrimary) return;   // a second finger: the first one's drag goes on
+    end(false);
     if (!el || (e.pointerType === 'mouse' && e.button !== 0)) return;
     d = { el, id: el.dataset.item, x: e.clientX, y: e.clientY, on: false, pid: e.pointerId };
   });
   root.addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.pid) return;
+    if (!d.el.isConnected) { d = null; return; }   // the list was drawn again: the card is back in its place, so letting go does nothing
     const dx = e.clientX - d.x; const dy = e.clientY - d.y;
     if (!d.on) {
       if (Math.abs(dy) > SWIPE.slop && Math.abs(dy) > Math.abs(dx)) { d = null; return; }   // scrolling: leave it alone
@@ -43,7 +46,7 @@ export function attachSwipe(root, { selector, onChoice, can = () => true }) {
   });
   const up = (e) => {
     if (!d || e.pointerId !== d.pid) return;
-    const was = d; const choice = d.on ? swipeChoice(e.clientX - d.x, e.clientY - d.y, d.el.offsetWidth) : null;
+    const was = d; const choice = d.on && d.el.isConnected ? swipeChoice(e.clientX - d.x, e.clientY - d.y, d.el.offsetWidth) : null;
     justDragged = d.on;
     if (justDragged) setTimeout(() => { justDragged = false; }, 0);
     end(false);
