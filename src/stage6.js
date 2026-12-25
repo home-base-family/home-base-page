@@ -60,7 +60,8 @@ export async function clickStage6({ s6: what, id }, ctx) {
   try {
     if (what === 'undo') await source.undoReview(id); else await source.answerReview(id, what);
     mine.data.suggestions = mine.data.suggestions.map((x) => (x.id === id ? { ...x, answer: what === 'undo' ? null : what } : x));
-    if (what !== 'keep') ctx.itemsChanged();
+    const x = mine.data.suggestions.find((y) => y.id === id);
+    if (what !== 'keep') ctx.itemsChanged(x?.kind === 'later' ? '' : x?.item_id, what === 'agree');
   } catch (err) {
     mine.error = { id, text: refusal(err, ctx) };
     // Refused because it was answered already (another phone, or an answer that got lost): show it as it stands.

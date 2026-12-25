@@ -15,7 +15,7 @@ import { statusLine, statusDetail } from './batch.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
 import {
-  renderDrafts, draftsOf, needsMe, uiFor, textError, draftLine, maybeSent, sampleDrafts, DRAFT_LOOKS, NEW_DRAFT_BUTTON, stuck, MAX_TEXT, MAX_FEEDBACK, HOLD_MS,
+  renderDrafts, draftsOf, needsMe, uiFor, textError, draftLine, maybeSent, readyFor, readyLine, sampleDrafts, DRAFT_LOOKS, NEW_DRAFT_BUTTON, stuck, MAX_TEXT, MAX_FEEDBACK, HOLD_MS,
 } from './drafts.js';
 import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
@@ -339,7 +339,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))), now: new Date(),
+        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready()), now: new Date(),
       });
     }
   }
@@ -457,7 +457,7 @@ const stage6Ctx = {
   isMine: (i) => i.owner_id === me().id,
   isToday: (iso) => dateOf(iso) === state.today,
   plainError: (err, during) => (api ? api.plainError(err, during) : 'That change was not saved. Try again.'),
-  itemsChanged: () => { edits += 1; if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item
+  itemsChanged: (id = '', closed = false) => { edits += 1; if (id) tellEmail(id, closed); if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item, or closed it
 };
 
 const questionsCtx = { render, toast, areas: () => state.areas, source: () => import('./questions-data.js'), plainError: stage6Ctx.plainError };
@@ -753,6 +753,7 @@ const CHANGES = {
       : 'Moved to later. It is still here when you need it.') },
 };
 
+const ready = () => readyFor(state.drafts, me()?.id, state.items, state.today);
 const WILL_NOT_GO = ['waiting', 'redraft asked'];   // a draft in one of these, on a closed task, is never sent
 async function applyChange(id, kind, quiet = false) {
   const it = item(id);
@@ -769,21 +770,26 @@ async function applyChange(id, kind, quiet = false) {
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   if (!quiet) toast(CHANGES[kind].saved(updated));
-  // Closing a task ends an email still waiting on it (the server clears any approval): say so, and read the drafts again.
+  if (kind === 'done' || kind === 'reopen') tellEmail(id, kind === 'done');
+  if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
+  return updated;
+}
+
+// Closing a task ends an email still waiting on it (the server clears any approval): say so, and read the drafts again.
+// Used by Done here, and by the weekly review, which closes tasks too.
+function tellEmail(id, closed) {
   const its = draftsOf(state.drafts, id);
   // Only the server knows whether it had already taken the email to send it, so nothing is promised before that read.
   const open = its.filter((d) => d.channel === 'email' && WILL_NOT_GO.concat('approved').includes(d.state)).map((d) => d.id);
-  if (SAMPLE) { if (kind === 'done' && open.length) toast('Its email will not be sent.'); }
-  else if (its.length && (kind === 'done' || kind === 'reopen')) {
+  if (SAMPLE) { if (closed && open.length) toast('Its email will not be sent.'); }
+  else if (its.length) {
     rereadDrafts().then((rows) => {
-      if (kind !== 'done' || !open.length || !me()) return;
+      if (!closed || !open.length || !me()) return;
       const now = rows && open.map((x) => rows.find((r) => r.id === x)).filter(Boolean);
       if (now && now.every((d) => WILL_NOT_GO.includes(d.state))) toast('Its email will not be sent.');
       else toast(now ? 'Its email may already have gone. Open the task to see.' : 'Home Base could not check whether its email went. Open the task to see.', 'error');
     });
   }
-  if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
-  return updated;
 }
 
 const CHANGED = 'This one had already changed. Here is how it stands now.';
@@ -1410,6 +1416,7 @@ function onClick(e) {
       if (!SAMPLE && draftLine(state.drafts, me().id)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
+      if (!statusLine(state.sys.health ? '' : backupLine(state.backup), state.batch) && ready().length) { goFromToday({ name: 'task', id: ready()[0].item_id }); return; }
       toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
     case 'today-try-again':

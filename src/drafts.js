@@ -45,6 +45,14 @@ export function draftLine(drafts, meId) {
   if (n) return n === 1 ? 'A message may have been sent. Tap to check.' : `${n} messages may have been sent. Tap to check.`;
   return stuck(drafts, meId).length ? 'An approved email has not gone out yet. Tap to see.' : '';
 }
+// Waiting for this parent's yes, on a task still open and not put off today. It may not be on Today, and Telegram says it is ready.
+export const readyFor = (drafts, meId, items, today) => (drafts || []).filter((d) => d.state === 'waiting' && d.sends_as === meId
+  && (items || []).some((i) => i.id === d.item_id && !['done', 'dropped'].includes(i.state) && !(i.state === 'later' && i.put_off_on === today)));
+export function readyLine(ready) {
+  if (!ready.length) return '';
+  if (ready.length > 1) return `${ready.length} messages are ready for your yes. Tap to read one.`;
+  return `${ready[0].channel === 'email' ? 'An email' : 'A message'} is ready for your yes. Tap to read it.`;
+}
 export const draftsOf = (drafts, itemId) => (drafts || []).filter((d) => d.item_id === itemId);
 // Whether this parent still has something to decide on the task (then Mark done steps back to a quieter button).
 export const needsMe = (drafts, itemId, meId) => draftsOf(drafts, itemId).some((d) => d.sends_as === meId
