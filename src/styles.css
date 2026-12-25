@@ -507,20 +507,7 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .field::placeholder { color: var(--ink-soft); opacity: 1; }
 .field-code::placeholder { letter-spacing: normal; font-size: var(--fs-md); }
 
-/* ---------- Wide screens (a computer) ----------
-   The page keeps its phone shape: a centred column 440 wide on a sand surround.
-   Phones (under 520 wide) are unchanged. The transform makes the toasts sit
-   inside the column too. */
-@media (min-width: 520px) {
-  html, body { background: var(--sand); }
-  .shell {
-    left: 50%;
-    right: auto;
-    width: 440px;
-    transform: translateX(-50%);
-    box-shadow: 0 0 0 var(--bw-thin) var(--line), var(--shadow-column);
-  }
-}
+/* Wide screens: see sizes.css (the adapting layout replaced the centred 440 column, Dec 22). */
 
 /* ---------- A task opened (2A) ---------- */
 

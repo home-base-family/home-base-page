@@ -38,7 +38,12 @@ import {
   sampleCards, samplePresses, sampleAdvance, sampleHealth,
 } from './sample.js';
 
+import { medallion } from './ornaments/medallion.js';
 const SAMPLE = new URLSearchParams(location.search).has('sample');
+// The adapting layout (src/sizes.css, html.sz in index.html): one page that uses the room it has.
+const panesMq = matchMedia('(min-width: 900px)');
+// Two panes: the list on the left, what was opened from it on the right. Threads is one screen and stays whole.
+const panesOn = () => panesMq.matches && state.screen === 'app' && ['today', 'areas', 'more'].includes(state.tab);
 
 // Sample looks: each one a screen with made-up data.
 const LOOKS = [
@@ -340,6 +345,32 @@ function renderRoute() {
   }
 }
 
+// Two panes (draft, direction B): Today's list on the left, the opened item on the right.
+// The route and the stack stay exactly as on a phone, so narrowing the window (or closing the Duo) shows the same item full width.
+function renderPanes() {
+  const here = state.route;
+  const opened = state.stack.length > 0;
+  let list = null;
+  if (opened) {
+    state.route = state.stack[state.stack.length - 1];
+    try { list = renderRoute(); } finally { state.route = here; }
+  } else {
+    list = renderRoute();
+  }
+  const detail = opened ? renderRoute().html
+    : `<div class="pane-empty">${medallion({ height: 64 })}<p>Choose something on the left<br>to see it here.</p></div>`;
+  return { status: list.status, html: `<div class="panes"><div class="pane-list" id="pane-list">${list.html}</div><section class="pane-detail" id="pane-detail" aria-label="Opened">${detail}</section></div>` };
+}
+let paneShows = '';   // what the right side showed when it was last drawn
+// Light the row on the left that is open on the right.
+function markOpen() {
+  const r = state.route;
+  const list = document.getElementById('pane-list');
+  if (!list || !state.stack.length) return;
+  const sel = r.name === 'task' ? `[data-item="${CSS.escape(String(r.id))}"]` : r.name === 'area' ? `[data-area="${CSS.escape(r.area)}"]` : `[data-go="${r.name}"]`;
+  list.querySelector(sel)?.classList.add('is-open');
+}
+
 // Keep what was typed in the Threads boxes when the screen is drawn again.
 function keepThreadInputs() {
   const run = document.getElementById('run-text');
@@ -364,8 +395,17 @@ function render() {
     line.hidden = true;
     screen.innerHTML = renderToday({ person: { name: '' }, lists: computeLists([], ''), look: 'loading', chip: null, status: '', now: new Date() }).html;
   } else {
-    const { html, status = '' } = renderRoute();
+    const { html, status = '' } = panesOn() ? renderPanes() : renderRoute();
+    // The right side scrolls by itself: drawn again with the same thing open, it stays where the parent was.
+    const place = document.getElementById('pane-detail')?.scrollTop || 0;
     screen.innerHTML = html;
+    if (panesOn()) {
+      markOpen();
+      const open = JSON.stringify([state.route.name, state.route.id, state.route.area]);
+      const detail = document.getElementById('pane-detail');
+      if (place && paneShows === open) detail.scrollTop = place;
+      paneShows = open;
+    }
     line.hidden = !status;
     line.textContent = status;
   }
@@ -425,6 +465,7 @@ const questionsCtx = { render, toast, areas: () => state.areas, source: () => im
 function scrollTop() { document.getElementById('scroll').scrollTo({ top: 0 }); }
 
 function go(route) {
+  const swap = panesOn();   // two panes: the list stays where it is
   state.stack.push(state.route);
   state.route = route;
   state.task = null;
@@ -433,14 +474,21 @@ function go(route) {
   if (route.name === 'task') openTime(item(route.id), stage6Ctx);
   if (route.name === 'telegram-areas') openQuestions(questionsCtx);
   else if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
-  scrollTop();
+  if (!swap) scrollTop();
+}
+
+// Opened from Today itself (a card's symbol, the line at the top): in two panes it takes the place of what is open on the
+// right, whatever that is, so Today stays on the left.
+function goFromToday(route) {
+  if (panesOn() && state.stack.length) { state.route = state.stack[0]; state.stack = []; }
+  go(route);
 }
 
 function back() {
   state.route = state.stack.pop() || { name: state.tab };
   state.task = null;
   render();
-  scrollTop();
+  if (!panesOn()) scrollTop();
 }
 
 function openTab(tab) {
@@ -761,7 +809,7 @@ function symbolChoices(id, from) {
     : [{ id: 'done', label: 'Done' }, ...(IN_LATER(it, state.today) ? [] : [{ id: 'later', label: 'Not now', sub: 'It leaves today. Its date does not change' }])];
   rows.push({ id: 'open', label: 'Open it', sub: 'See the whole task' });
   openChoices({ title: it.title, rows, from, onPick: (c) => {
-    if (c === 'open') go({ name: 'task', id });
+    if (c === 'open') goFromToday({ name: 'task', id });
     else if ((item(id)?.state === 'done') !== (it.state === 'done')) toast(LEFT_ALONE, 'error');   // the list was read again behind the sheet
     else if (c === 'reopen') { swipeHint.done(); toggleDone(id); }
     else { swipeHint.done(); swipeToday(id, c, false); }
@@ -1265,6 +1313,13 @@ function onClick(e) {
   // (A button with no type counts as 'submit', so check for the form too.)
   if (!b || (b.type === 'submit' && b.form)) return;
   const d = b.dataset;
+  // Two panes: a press in the list on the left acts on the list. Step back to it first, without drawing,
+  // so "open this one instead", Back and the filters all mean what they mean on a phone. Today's three
+  // filter buttons only change which cards show, so they leave the right side as it is.
+  if (panesOn() && state.stack.length && b.closest('#pane-list') && !b.id.startsWith('today-chip-') && !d.sym) {
+    state.route = state.stack.pop();
+    state.task = null;
+  }
 
   if (d.look) {
     history.replaceState(null, '', `${location.pathname}?sample${d.look === 'today' ? '' : `#look=${d.look}`}`);
@@ -1352,9 +1407,9 @@ function onClick(e) {
     case 'tg-unlink-yes': tgUnlink(); return;
     case 'tg-resume': tgResume(); return;
     case 'status-line':
-      if (!SAMPLE && draftLine(state.drafts, me().id)) { go({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
-      if (SAMPLE || systemLine(state.sys.health)) { go({ name: 'system' }); return; }
-      if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { go({ name: 'telegram' }); return; }
+      if (!SAMPLE && draftLine(state.drafts, me().id)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
+      if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
+      if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
       toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
     case 'today-try-again':
@@ -1376,7 +1431,9 @@ function onClick(e) {
 }
 
 function onKey(e) {
+  if (e.defaultPrevented) return;   // Escape already shut the small sheet of choices
   if (e.key === 'Escape' && state.add) closeAdd();
+  else if (e.key === 'Escape' && panesOn() && state.stack.length) back();   // close the right side
 }
 
 // Coming back to the app after a while: read the list again quietly, so changes
@@ -1585,6 +1642,26 @@ attachSwipe(document, { selector: '#today-cards .card', onChoice: swipeToday, ca
 document.addEventListener('submit', onSubmit);
 document.addEventListener('keydown', onKey);
 document.addEventListener('visibilitychange', onVisible);
+// Keep the reader's place when the room changes (the Duo opened or closed, a window resized): remember the
+// topmost thing in view while scrolling, and bring it back after the page re-flows.
+{
+  const sc = document.getElementById('scroll');
+  let anchor = null;
+  const note = () => {
+    const top = sc.getBoundingClientRect().top;
+    const el = [...sc.querySelectorAll('#screen [id]')].find((e) => { if (e.querySelector('[id]')) return false; const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > top + 1; });
+    anchor = el && sc.scrollTop > 0 ? { id: el.id, off: el.getBoundingClientRect().top - top } : null;
+  };
+  sc.addEventListener('scroll', note, { passive: true });
+  window.addEventListener('resize', () => {
+    const a = anchor;
+    requestAnimationFrame(() => {
+      const el = a && document.getElementById(a.id);
+      if (el) sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - a.off;
+    });
+  });
+}
+panesMq.addEventListener('change', () => { if (state.screen === 'app') render(); });
 if (SAMPLE) {
   applySampleLook(readHash());
   render();

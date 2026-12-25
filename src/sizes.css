@@ -1,0 +1,135 @@
+/* ---------- Screen sizes (stage/screen-sizes) ----------
+   One layout that adapts by the room it has, never by the device's name:
+     narrow (under 600 wide)      the phone layout, as it is today; iPhone Duo closed lands here
+     short  (640 high or less)    the greeting folds to one line, so a small or sideways screen keeps its cards
+     middle (600 wide and up)     the page fills the width; cards and rows sit two across
+     wide   (900 and up, or 600 and up held sideways)   the bottom bar becomes a side rail
+   Two panes at 900 and up on Today, Areas and More: the list on the left, the opened item on the right
+   (Zainab's pick, Dec 22). Every rule hangs off html.sz, which index.html sets.
+   Everything is CSS on the same page and the same state, so opening or closing the Duo only re-flows it. */
+
+html.sz { --rail-w: 92px; --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
+
+/* ----- Short screens: one-line greeting ----- */
+@media (max-height: 640px) {
+  html.sz .greeting { grid-template-columns: 26px 1fr; column-gap: 10px; padding-top: 14px; }
+  html.sz .greeting .medallion, html.sz .greeting .medallion svg { width: 26px; height: 42px; }
+  html.sz .greeting h1 { font-size: var(--fs-2xl); }
+  html.sz .greeting h1 br { display: none; }
+  html.sz .greeting p { margin-top: 0; font-size: var(--fs-xs); }
+  html.sz .divider { padding-top: 2px; }
+  html.sz .divider svg { height: 20px; }
+  html.sz .screen-head.no-back { padding-top: 16px; }
+}
+
+/* ----- Middle and up: fill the width ----- */
+@media (min-width: 600px) {
+  html.sz, html.sz body { background: var(--canvas); }
+  html.sz .shell { left: 0; right: 0; width: auto; transform: none; box-shadow: none; padding-left: var(--safe-left); padding-right: var(--safe-right); }
+  html.sz .page { padding: 0 28px 32px; }
+  html.sz #screen, html.sz .sample { width: 100%; max-width: 1080px; margin-left: auto; margin-right: auto; }
+  html.sz .corner, html.sz .corner svg { width: 56px; height: 56px; }
+
+  /* Reading screens stay a comfortable column. */
+  html.sz .task, html.sz .signin, html.sz .state, html.sz .menu-group, html.sz .diamond-sep,
+  html.sz .po-card, html.sz .po-pair, html.sz .po-actions, html.sz .run-panel, html.sz .post-form { max-width: 620px; margin-left: auto; margin-right: auto; }
+  html.sz .task { width: 100%; }
+
+  /* Greeting on one line, tagline beside the rule. */
+  html.sz .greeting { grid-template-columns: 44px 1fr; padding-top: 26px; }
+  html.sz .greeting h1 br { display: none; }
+  html.sz #today-divider { justify-content: flex-start; padding-left: 58px; }
+
+  /* Cards and rows two across; each keeps its size, none is stretched. */
+  html.sz .cards, html.sz .area-list, html.sz .rows, html.sz .list-cards, html.sz .thread-list {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px;
+  }
+  html.sz .group .list-row + .list-row { margin-top: 0; }
+  html.sz .group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  html.sz .group-title { grid-column: 1 / -1; margin-bottom: 0; }
+
+  /* The Add sheet becomes a centred panel instead of a full-width drawer. */
+  html.sz .sheet {
+    left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%);
+    width: min(520px, calc(100% - 48px)); max-height: calc(100% - 48px);
+    border: var(--bw-thin) solid var(--line); border-top: var(--bw-mid) solid var(--gold); border-radius: var(--r-2xl);
+    padding-bottom: 20px;
+  }
+  html.sz .sheet .grab { visibility: hidden; height: 0; margin: 0; }
+  html.sz .toasts { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(100% - 48px)); }
+}
+
+/* A mouse: show what can be clicked. Touch screens never get these. */
+@media (hover: hover) and (pointer: fine) {
+  html.sz .card:hover, html.sz .area-row:hover, html.sz .list-row:hover, html.sz .menu-row:hover, html.sz .tab:hover { background: var(--sand); }
+  html.sz .card.is-done:hover { background: var(--sage-tag); }
+}
+
+/* ----- Wide, or sideways: the bottom bar becomes a side rail ----- */
+@media (min-width: 900px), (min-width: 600px) and (orientation: landscape) {
+  html.sz .shell { flex-direction: row; }
+  html.sz .frame { margin: 8px 8px 8px 0; }
+  html.sz .tabbar {
+    order: -1; width: var(--rail-w); flex: none;
+    display: flex; flex-direction: column; justify-content: center; gap: 8px;
+    padding: 8px 6px calc(8px + var(--safe-bottom)); background: none;
+  }
+  html.sz .tab { min-height: 60px; }
+  html.sz .tab-add { order: -1; margin-bottom: 10px; }
+  html.sz .toasts { bottom: 24px; margin-left: calc(var(--rail-w) / 2); }
+}
+@media (min-width: 1200px) {
+  html.sz { --rail-w: 196px; }
+  html.sz .tabbar { justify-content: flex-start; padding: 28px 14px; gap: 8px; }
+  html.sz .tab { flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 52px; padding: 0 14px; font-size: var(--fs-md); }
+  html.sz .tab[aria-current="page"] { background: var(--sage-tint); }
+  html.sz .tab-add { margin-bottom: 18px; }
+  html.sz .tab-add .add-dot { width: 36px; height: 36px; margin: 0 -5px; }
+  html.sz .tab-add .add-dot svg { width: 22px; height: 22px; }
+}
+
+/* ----- Direction B: two panes (Zainab's pick, Dec 22) -----
+   The list on the left, what was opened from it on the right. Today, Areas and More; Threads stays one page. */
+@media (min-width: 900px) {
+  html.sz-b .panes { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  html.sz-b .pane-list { min-width: 0; }
+  html.sz-b .pane-list .cards, html.sz-b .pane-list .area-list, html.sz-b .pane-list .rows, html.sz-b .pane-list .list-cards,
+  html.sz-b .pane-list .group { grid-template-columns: 1fr; }
+  html.sz-b .pane-detail .cards, html.sz-b .pane-detail .area-list, html.sz-b .pane-detail .rows, html.sz-b .pane-detail .list-cards,
+  html.sz-b .pane-detail .group { grid-template-columns: 1fr; }
+  html.sz-b .pane-detail {
+    position: sticky; top: 16px; margin-top: 22px; min-width: 0; min-height: 320px;
+    max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 24px 20px;
+    background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-2xl);
+  }
+  html.sz-b .pane-detail > * { max-width: 620px; margin-left: auto; margin-right: auto; }
+  html.sz-b .pane-detail .task { min-height: 0; }
+  /* The list is always in view, so the right side needs no Back; Escape closes it. */
+  html.sz-b .pane-detail [data-back] { display: none; }
+  html.sz-b .pane-detail .screen-head { padding-top: 8px; }
+  html.sz-b .pane-detail .task-area { margin-top: 8px; }
+  html.sz-b .pane-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 290px; text-align: center; color: var(--ink-soft); font-size: var(--fs-md); }
+  html.sz-b .pane-empty p { margin: 14px 0 0; }
+  html.sz-b .pane-list .is-open { border-color: var(--sage); box-shadow: inset 3px 0 0 var(--sage); }
+  html.sz-b .pane-list .menu-row.is-open { background: var(--sage-tint); box-shadow: none; }
+  /* Wide enough for both: the opened side may use two columns for its own lists. */
+}
+@media (min-width: 1500px) {
+  html.sz-b .pane-detail > * { max-width: 760px; }
+  html.sz-b .pane-detail .rows, html.sz-b .pane-detail .list-cards, html.sz-b .pane-detail .group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Threads is a conversation: one reading column at every width, never side by side. */
+@media (min-width: 600px) {
+  html.sz #screen:has(.run-panel):not(:has(.panes)), html.sz #screen:has(.thread-list):not(:has(.panes)) { max-width: 720px; }
+  html.sz .thread-list { grid-template-columns: 1fr; }
+  html.sz .run-panel, html.sz .post-form { max-width: none; }
+}
+
+/* ----- With the swipe on Today (live since Dec 22) -----
+   Two across, or beside the opened task, a swiped card must not slide over its neighbour: each row is its own window.
+   The 4px lets the focus ring and the "let go now" edge show. Under 600 the phone's swipe is untouched. */
+@media (min-width: 600px) {
+  html.sz #today-cards .card-row { clip-path: inset(-4px); }
+  html.sz .choices-sheet .choices-close { margin-top: 12px; }
+}

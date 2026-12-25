@@ -62,6 +62,8 @@ export function greetingWord(date = new Date()) {
 }
 
 // The symbol in each card's corner (draft). On, in the corner, as chosen on Dec 22; index.html?nosymbols shows Today without it.
+// Draft (stage/screen-sizes): with a mouse and the adapting layout switched on, the hint speaks of clicking, not swiping.
+const MOUSE = () => globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 export const SYMBOLS = !new URLSearchParams(globalThis.location?.search ?? '').has('nosymbols');
 
 function card(item) {
@@ -121,7 +123,7 @@ function body(look, lists, chip, hint) {
   if (!shown.length) return `<p class="quiet-line">Nothing here right now.</p>`;
   // Draft (stage/buttons): shown under the list until the first swipe or the first choice from a symbol, so a parent learns the cards swipe.
   const tip = hint && shown.some((i) => i.state !== 'done')
-    ? `<p class="quiet-line swipe-hint" id="today-hint">Swipe right when it is done, left for not now.${SYMBOLS ? ' Or tap the symbol.' : ''}</p>` : '';
+    ? `<p class="quiet-line swipe-hint" id="today-hint">${MOUSE() && SYMBOLS ? 'Click a task’s symbol for Done or Not now, or click the task to open it.' : `Swipe right when it is done, left for not now.${SYMBOLS ? ' Or tap the symbol.' : ''}`}</p>` : '';
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>${tip}`;
 }
 
@@ -134,7 +136,7 @@ export function renderToday({ person, lists, look, chip, status, now, hint = fal
       <header class="greeting" id="today-greeting">
         <div class="medallion">${medallion({ height: 64 })}</div>
         <div>
-          <h1>${greetingWord(now)},<br>${esc(person.name)}</h1>
+          <h1>${greetingWord(now)}, <br>${esc(person.name)}</h1>
           <p>Take your time. Everything is here.</p>
         </div>
       </header>
