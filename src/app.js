@@ -1173,7 +1173,12 @@ async function draftTap(id, what) {
     // Trouble while sending: it may have gone through all the same. Show where it stands; her words stay if that can't be read.
     if (!SAMPLE && (what === 'approve' || what === 'send-now') && !(err.answered && err.status === 400)) {
       const rows = await api.loadDrafts().catch(() => null);
-      if (rows && me()) { delete state.dr[id]; setDrafts(rows); }
+      if (rows && me()) {
+        // Kept: the reply she picked and her own words. Afresh only if the approval itself was saved (they are the draft's now).
+        u.working = '';
+        if (what === 'send-now' || rows.find((x) => x.id === id)?.chosen_text === text) delete state.dr[id];
+        setDrafts(rows);
+      }
       if (!err.answered && d.channel === 'email') {
         if (rows && rows.find((x) => x.id === id)?.state === 'sent') { edits += 1; toast('Sent, in these exact words.'); render(); return; }
         msg = LOST;
@@ -1181,6 +1186,9 @@ async function draftTap(id, what) {
       }
     }
     if (!state.dr[id]) await rereadDrafts();
+    // The draft changed under this tap: the database refuses the old version, so nothing went. Say that it changed, or new words read as hers.
+    const now = state.drafts.find((x) => x.id === id);
+    if (what === 'approve' && now && now.version !== d.version && now.state === 'waiting' && now.chosen_text !== text) msg = 'This draft changed while you approved it, so nothing was sent. Read it again before you approve.';
     if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg, lostAt: msg === LOST ? Date.now() : 0 });
     toast(msg, 'error');
     if (api && /changed since|already sent|already taken|already dropped/.test(msg)) await rereadDrafts();
