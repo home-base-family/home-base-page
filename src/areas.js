@@ -19,7 +19,7 @@ export function renderAreas({ areas, items }) {
     const n = items.filter((i) => names.includes(i.area)).length;
     return `
       <button class="area-row${n ? '' : ' is-empty'}" id="area-${slug(a.name)}" type="button" data-area="${esc(a.name)}">
-        <span class="area-icon">${icon(AREA_ICON[a.name] || 'areas', { size: 26 })}</span>
+        <span class="area-icon">${icon(AREA_ICON[a.first_name || a.name] || 'areas', { size: 26 })}</span>
         <span class="area-name">${esc(a.name)}</span>
         <span class="count${n ? '' : ' is-zero'}" aria-label="${n} open">${n}</span>
       </button>`;
@@ -71,7 +71,7 @@ export function renderArea({ area, areas, items, chip, today, meId = '' }) {
     </div>` : '';
   const body = all.length
     ? `${grouped(pick(own), today, meId)}${kids.map((k) => (pick(k.items).length
-      ? `<section class="subarea" id="subarea-${slug(k.c.name)}"><h2 class="subarea-title">${icon(AREA_ICON[k.c.name] || 'areas', { size: 24 })}${esc(k.c.name)}</h2>${grouped(pick(k.items), today, meId)}</section>`
+      ? `<section class="subarea" id="subarea-${slug(k.c.name)}"><h2 class="subarea-title">${icon(AREA_ICON[k.c.first_name || k.c.name] || 'areas', { size: 24 })}${esc(k.c.name)}</h2>${grouped(pick(k.items), today, meId)}</section>`
       : '')).join('')}`
     : quietState(emptyOrnament(), `Nothing open in ${esc(area.name)}.`);
   return `${header({ id: 'area', title: area.name, back: 'Areas', withMedallion: true })}${chips}<div class="groups">${body}</div>`;

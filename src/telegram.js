@@ -85,6 +85,8 @@ function outPanel(tg) {
 //       out: [{id, topic, text, status, failure, created_at, tried_at}],
 //       working: '' | 'on' | 'code' | 'unlink' | 'check' | 'again-<id>', confirmUnlink, error }
 export function renderTelegram({ person, other, tg, now = new Date() }) {
+  // Not read yet: nothing is known, so nothing is said to be off or not linked.
+  if (tg.read === false) return `${header({ id: 'telegram', title: 'Telegram', back: 'More' })}<p class="quiet-line" id="tg-not-read" role="status">${esc(tg.error || 'Looking at Telegram.')}</p>`;
   const mine = tg.links.find((l) => l.person === person.space);
   const theirs = tg.links.find((l) => l.person === other.space);
   const linked = !!(mine && mine.linked_at);

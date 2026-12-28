@@ -52,6 +52,18 @@ function motionCard(list, today) {
         <span class="row-when">${m.state === 'claude working' ? 'Claude' : 'Waiting'}, since ${esc(shortDay(m.since, today))}</span></li>`).join('')}</ul></section>`;
 }
 
+// NT11: so the levels can be tuned. What was sent with sound; Home Base cannot know a phone was on mute.
+const times = (n) => (n === 0 ? 'no sound' : n === 1 ? 'a sound once' : n === 2 ? 'a sound twice' : `a sound ${n} times`);
+function buzzCard(b) {
+  if (!b) return '';
+  const phone = b.phone || {};
+  const extra = [['Zainab', phone.zainab], ['Hussain', phone.hussain]].filter(([, n]) => n > 0);
+  return `<section class="run-panel" id="review-buzz"><h2 class="run-title">How often it buzzed</h2>
+      <p class="rv-line">In the last seven days the Telegram group made ${times(Number(b.telegram) || 0)}.</p>
+      ${extra.length ? `<p class="rv-line">Phone notifications besides: ${extra.map(([who, n]) => `${who} ${Number(n)}`).join(', ')}.</p>` : ''}
+      <p class="run-count">A phone on mute is counted too.</p></section>`;
+}
+
 export function renderReview({ data, area = '', working = '', error = null, today, back }) {
   const all = data.suggestions || [];
   const open = all.filter((s) => !s.answer).length;
@@ -67,5 +79,5 @@ export function renderReview({ data, area = '', working = '', error = null, toda
     : !all.length ? quietState(doneOrnament(), 'The list is in good&nbsp;shape.')
       : `${chips}<div class="list-cards">${shown.map((s) => suggestion(s, today, working, error)).join('')}</div>`;
   return `<div id="review">${header({ id: 'review', title: 'Weekly review', sub, back })}${body}
-    ${weekCard(data.weeks || [], today)}${motionCard(data.in_motion || [], today)}</div>`;
+    ${weekCard(data.weeks || [], today)}${motionCard(data.in_motion || [], today)}${buzzCard(data.buzz)}</div>`;
 }

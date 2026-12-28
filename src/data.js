@@ -1,8 +1,50 @@
 // Talking to the database. The page signs in with an email code and then reads
 // and writes only what the access rules allow a signed-in parent.
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON } from './config.js';
 import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
+
+// One page, one parent. Everything started on this page (a save tried again, a timer, an Undo, an approval, a press, the
+// garden) belongs to the parent it was opened for. The library sends each call with whoever is signed in at that moment, so
+// once the other parent is signed in on this phone, here or in another window, nothing more goes out from this page: the call
+// is dropped before it leaves, and the page opens again from the start, for them. An answer that comes back while nobody is
+// signed in waits: the same parent hears it when they are back, the other one never does. Every call passes here, a new stage's too.
+let whose = null;
+let closing = false;
+let away = null;   // while nobody is signed in: kept until somebody is
+let back = null;
+const never = new Promise(() => {});
+function onlyFor(id) {
+  if (!id || id === (whose ??= id)) return true;
+  if (!closing) { closing = true; location.reload(); }
+  return false;
+}
+function idIn(headers) {
+  try { return JSON.parse(atob(new Headers(headers).get('authorization').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch { return null; }   // no sign-in: the database refuses it by itself
+}
+const send = (url, init) => patient(url, init);   // the last step of every call
+
+// A save that gets no answer: the page says so after the first time, and gives up after the second. Then it may or may not be saved.
+export const SAVE_WAIT_MS = 10000, SAVE_GIVE_UP_MS = 45000;
+let waiting = 0; let onWaiting = () => {}; let onGaveUp = () => {};
+export function whileSaving(says, gaveUp) { onWaiting = says; onGaveUp = gaveUp; }
+const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|garden_page|time_month|phones_mine|settings_mine)$/;
+async function patient(url, init = {}) {
+  const path = String(url).split('?')[0];
+  if (!path.includes('/rest/v1/') || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(init.method) || ONLY_READS.test(path)) return fetch(url, init);
+  const stop = new AbortController(); let told = false; let end;
+  const say = setTimeout(() => { told = true; waiting += 1; onWaiting(waiting); }, SAVE_WAIT_MS);
+  // Cancelled too, so that a save held up on this phone does not go later.
+  const late = new Promise((_, reject) => { end = setTimeout(() => { reject(new TypeError('No answer yet')); stop.abort(); setTimeout(onGaveUp, 20); }, SAVE_GIVE_UP_MS); });
+  const whole = async () => { const res = await fetch(url, { ...init, signal: stop.signal }); const body = await res.text(); return new Response(body || null, { status: res.status, statusText: res.statusText, headers: res.headers }); };
+  try { return await Promise.race([whole(), late]); } finally { clearTimeout(say); clearTimeout(end); if (told) { waiting -= 1; onWaiting(waiting); } }
+}
+export const noAnswer = (err) => /No answer yet/.test(String(err?.message || ''));
+async function guarded(url, init) {
+  if (/\/auth\/v1\//.test(String(url?.url ?? url))) return send(url, init);
+  if (!onlyFor(idIn(init?.headers))) return never;
+  try { return await send(url, init); } finally { await (closing ? never : away); }
+}
 
 export const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -11,6 +53,11 @@ export const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABL
     detectSessionInUrl: false,   // no sign-in links, only codes
     storageKey: 'home-base-auth',
   },
+  global: { fetch: guarded },
+});
+db.auth.onAuthStateChange((event, session) => {
+  if (session) { if (onlyFor(session.user.id)) { back?.(); away = back = null; } }
+  else if (event === 'SIGNED_OUT') away ??= new Promise((r) => { back = r; });
 });
 
 // The household's date, in Virginia (follows daylight time).
@@ -22,6 +69,10 @@ export function householdToday(now = new Date()) {
 export function plainError(err, during) {
   const msg = String((err && (err.message || err.error_description)) || '');
   const status = err && (err.status || err.code);
+  if (noAnswer(err)) {
+    return during === 'add' ? 'No answer yet, so it may or may not be saved. Tap it again: the same words are never added twice.'
+      : 'No answer yet, so it may or may not be saved. Home Base is looking again now.';
+  }
   if (!navigator.onLine || /fetch|network|load failed/i.test(msg)) {
     return 'Home Base can’t reach the internet right now. Try again in a moment.';
   }
@@ -69,8 +120,12 @@ export async function currentSession() {
   const { data, error } = await db.auth.getSession();
   // Could not renew the sign-in because nothing answered: still signed in, only offline.
   if (error && error.name === 'AuthRetryableFetchError') throw Object.assign(new Error('network'), { cause: error });
+  if (data.session && !onlyFor(data.session.user.id)) return never;
   return data.session;
 }
+
+// The sign-in ended by itself (it could not be renewed). Told a moment later: the library must not be called from inside its own message.
+export const onSignedOut = (f) => db.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') setTimeout(f, 0); });
 
 // The signed-in parent, as a row in people.
 export async function me(session) {
@@ -84,7 +139,7 @@ export async function me(session) {
 
 // The fields the page shows for an item. Owner and closer are people rows.
 const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
-  + 'for_whom, owner_id, created_by, closed_at, '
+  + 'for_whom, owner_id, created_by, closed_at, updated_at, '
   + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
   + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
 const flat = (i) => ({
@@ -117,7 +172,9 @@ export async function loadItemsById(ids) {
 }
 
 export async function loadAreas() {
-  const { data, error } = await db.from('areas').select('id, name, sort_order, parent_area_id').order('sort_order');
+  const q = AREAS_ON ? db.from('areas').select('id, name, first_name, sort_order, parent_area_id').is('merged_into', null)
+    : db.from('areas').select('id, name, sort_order, parent_area_id');
+  const { data, error } = await q.order('sort_order');
   if (error) throw error;
   return data;
 }
@@ -131,12 +188,13 @@ export async function loadPeople() {
 // Add an item from the page. The database fills created_by (the signed-in
 // parent), created_via ('page') and the first history line. The page gives the row its id, the same one when the
 // parent taps again: if the first try was saved and only its answer was lost, the second finds it, not a double.
-export async function addItem(row) {
+export async function addItem(row, since = {}) {
   const { data, error } = await db.from('items').insert(row).select(ITEM_FIELDS).single();
   if (error && error.code === '23505' && row.id) {
     const there = await getItem(row.id);
     // Saved long enough ago to be finished: these are the same words for a new thing.
-    return there.state === 'done' || there.state === 'dropped' ? addItem({ ...row, id: crypto.randomUUID() }) : there;
+    if (there.state === 'done' || there.state === 'dropped') return addItem({ ...row, id: crypto.randomUUID() });
+    return Object.keys(since).length ? changeItem(row.id, since, there) : there;   // it was saved after all: it takes what was chosen since
   }
   if (error) throw error;
   return flat(data);
@@ -167,10 +225,19 @@ export async function getItem(id) {
 export async function changeItem(id, patch, was, { still = false } = {}) {
   let q = db.from('items').update(patch).eq('id', id);
   if (was.state === 'done' || was.state === 'dropped') q = q.eq('state', was.state);
-  else q = q.not('state', 'in', '(done,dropped)');
+  else {   // where it stood when tapped: a first tap that arrives late never lands over a newer choice
+    q = q.eq('state', was.state);
+    q = was.put_off_on ? q.eq('put_off_on', was.put_off_on) : q.is('put_off_on', null);
+  }
   if (patch.state === 'later' || still) q = q.eq('owner_id', was.owner_id);
-  if (still) { q = q.eq('state', was.state); if (was.put_off_on) q = q.eq('put_off_on', was.put_off_on); }
+  if (still) { q = q.eq('state', was.state); if (was.put_off_on) q = q.eq('put_off_on', was.put_off_on);
+    // The very change this Undo came with, not a newer one that looks the same.
+    if (was.state === 'done' && was.closed_at) q = q.eq('closed_at', was.closed_at); else if (was.updated_at) q = q.eq('updated_at', was.updated_at); }
   const { data, error } = await q.select(ITEM_FIELDS).single();
+  if (error && error.code === 'PGRST116' && patch.state === 'later') {   // the first tap was saved and only its answer was lost
+    const now = await db.from('items').select(ITEM_FIELDS).eq('id', id).single();
+    if (now.data && now.data.owner_id === was.owner_id && Object.keys(patch).every((k) => (now.data[k] ?? null) === (patch[k] ?? null))) return flat(now.data);
+  }
   if (error && error.code === 'PGRST116') throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
   if (error) throw error;
   return flat(data);
@@ -247,16 +314,22 @@ export function pressError(err) {
     if (err.status === 401) return `${err.message} Your press was not sent.`;
     return err.message;
   }
-  if (!navigator.onLine || err.kind === 'fetch') return 'Home Base can’t reach the internet right now. Nothing was pressed.';
+  if (!navigator.onLine || err.kind === 'fetch') return 'The connection was lost, so your press may or may not have arrived. Wait a minute and look here before you press again.';
   return 'The Home Base server did not answer. Try again in a minute.';
 }
 
 // Change a card's state (asked, picked up, done, stuck with a reason), in any thread
 // (A2, migration 17). A change the database refuses touches no row, so no row back
 // means refused.
-export async function changeCard(id, patch) {
-  const { data, error } = await db.from('thread_cards').update(patch).eq('id', id).select(CARD_FIELDS);
+export async function changeCard(id, patch, was) {
+  const { data, error } = await db.from('thread_cards').update(patch).eq('id', id).eq('state', was.state).eq('updated_at', was.updated_at).select(CARD_FIELDS);
   if (error) throw error;
+  if (!data.length) {   // changed since it was read, or saved already and only the answer was lost
+    const now = await db.from('thread_cards').select(CARD_FIELDS).eq('id', id).maybeSingle();
+    if (now.error) throw now.error;
+    if (now.data && Object.keys(patch).every((k) => (now.data[k] ?? null) === (patch[k] ?? null))) return now.data;
+    if (now.data && (now.data.state !== was.state || now.data.updated_at !== was.updated_at)) throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
+  }
   if (!data.length) throw Object.assign(new Error('not allowed'), { kind: 'not_allowed' });
   return data[0];
 }
@@ -290,14 +363,22 @@ export async function loadBatch(space, today) {
 
 // ---------- Drafts and approval (Stage 4c) ----------
 
-// Every live draft, and those sent in the last 36 hours (drafts_shown works out where each stands).
+// Every live draft, and those sent in the last 14 days (as Claude is told, and so a second email to the same address is noticed; drafts_shown works out where each stands).
 const DRAFT_FIELDS = 'id, item_id, channel, recipient_label, send_to, subject, approaches, chosen_text, version, sends_as, '
   + 'approved_at, feedback, feedback_at, claimed_at, sent_at, send_note, state, approval_ran_out, new_address, edited_at, created_at';
+const DRAFT_PAGE = 500;   // the database gives at most 1,000 rows in one answer
 export async function loadDrafts() {
-  const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
-  const { data, error } = await db.from('drafts_shown').select(DRAFT_FIELDS)
-    .is('dropped_at', null).or(`sent_at.is.null,sent_at.gte.${since}`).order('created_at', { ascending: true }).limit(200);
-  if (error) throw error;
+  const byId = new Map();
+  const ask = async (q) => { const { data, error } = await q; if (error) throw error; for (const d of data) byId.set(d.id, d); return data.length; };
+  const live = () => db.from('drafts_shown').select(DRAFT_FIELDS).is('dropped_at', null);
+  // First all that have not gone out, however many: one that waits for a yes is never left out. Then the newest sent ones. In this
+  // order, so one that goes out in between is in the second answer.
+  for (let from = 0; ; from += DRAFT_PAGE) {
+    if (await ask(live().is('sent_at', null).order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + DRAFT_PAGE - 1)) < DRAFT_PAGE) break;
+  }
+  const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+  await ask(live().gte('sent_at', since).order('sent_at', { ascending: false }).limit(200));
+  const data = [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   if (!DRAFT_CHECKS_ON || !data.length) return data;
   // A look that cannot be read is left out; the drafts themselves still show.
   const looks = await db.from('draft_checks_shown').select('draft_id, version, checked_at, answered, calendar_read, offered, taken').limit(200);

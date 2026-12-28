@@ -39,3 +39,4 @@ export function openChoices({ title, rows, onPick, from = document.activeElement
   return shut;
 }
 export const choicesOpen = () => Boolean(shutNow);
+export const shutChoices = () => shutNow?.();

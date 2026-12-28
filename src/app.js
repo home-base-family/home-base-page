@@ -6,7 +6,7 @@
 // Screens: Today, a task opened, Areas, one area, Threads, More, Calls, Errands,
 // For Hussain / For Zainab, Things to buy, Purchase options, and the Add sheet.
 import { attachSwipe } from './swipe.js';
-import { openChoices } from './choices.js';
+import { openChoices, shutChoices } from './choices.js';
 import { corner } from './ornaments/corner.js';
 import { icon } from './icons.js';
 import { IN_LATER, renderToday, computeLists } from './today.js';
@@ -23,11 +23,13 @@ import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } fro
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
+import { PHONE_KEY, SETTINGS_ON } from './config.js';
+import { openSettings, renderSettings, clickSettings, submitSettings, resetSettings } from './settings.js';
+import { sampleSettings } from './sample-settings.js';
 import { phoneState, turnOn, turnOff, sendTest, forgetPhone } from './phone.js';
-import { PHONE_KEY } from './config.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
-import { isStage6, openStage6, renderStage6, clickStage6, resetStage6 } from './stage6.js';
+import { isStage6, openStage6, renderStage6, clickStage6, resetStage6, rereadStage6 } from './stage6.js';
 import { openQuestions, renderQuestions, clickQuestions, resetQuestions, sampleQuestions } from './questions.js';
 import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
 import { sampleStage6 } from './sample6.js';
@@ -92,6 +94,7 @@ const LOOKS = [
   { id: 'task-asked', label: 'How long it took' },
   { id: 'time', label: 'Your time' },
   { id: 'time-empty', label: 'Nothing timed' },
+  { id: 'settings', label: 'Settings' },
   { id: 'add', label: 'Add something' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'signin-code', label: 'Sign-in code' },
@@ -138,12 +141,12 @@ let api = null;                 // data.js, loaded only outside the sample
 
 function newSys() { return { health: null, working: false, error: '', phone: { is: '', working: false, error: '', note: '' } }; }
 function newTg() {
-  return { groupSet: false, on: false, links: [], code: null, out: [], working: '', confirmUnlink: false, error: '',
+  return { read: false, lost: false, groupSet: false, on: false, links: [], code: null, out: [], working: '', confirmUnlink: false, error: '',
     paused: null, pausedAt: null, as: '' };
 }
 function sampleTg(look) {
   const linkedAt = new Date(Date.now() - 2 * 86400000).toISOString();
-  const tg = { ...newTg(), groupSet: true, on: true, links: [
+  const tg = { ...newTg(), read: true, groupSet: true, on: true, links: [
     { person: 'hussain', linked_at: linkedAt, code_expires_at: null },
     { person: 'zainab', linked_at: look === 'telegram-linked' ? new Date().toISOString() : null, code_expires_at: null }] };
   if (look === 'telegram-code') tg.code = { code: 'K7QM-4TXP', expires_at: new Date(Date.now() + 10 * 60000).toISOString() };
@@ -283,6 +286,10 @@ function backLabel() {
   }[prev.name] || 'Back';
 }
 
+// Open since another day and not read again yet: the list is that day's, and says so.
+const staleLine = () => (!SAMPLE && api && state.look !== 'offline' && state.today && api.householdToday() !== state.today
+  ? `This list is from ${day(state.today, api.householdToday())}. Home Base reads it again when there is a connection.` : '');
+
 function renderRoute() {
   const r = state.route;
   const today = state.today;
@@ -304,6 +311,7 @@ function renderRoute() {
     case 'areas': return { html: renderAreas({ areas: state.areas, items: views.inMyView() }) };
     case 'area': {
       const area = state.areas.find((a) => a.name === r.area);
+      if (!area) return { html: renderAreas({ areas: state.areas, items: views.inMyView() }) };   // renamed or joined meanwhile
       return { html: renderArea({ area, areas: state.areas, items: views.inMyView(), chip: r.whom || '', today, meId: me().id }) };
     }
     case 'threads': {
@@ -317,7 +325,7 @@ function renderRoute() {
         handed: views.handed().length,
         purchases: views.purchases().length,
       };
-      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health }) };
+      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON }) };
     }
     case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking }) };
     case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking }) };
@@ -330,6 +338,7 @@ function renderRoute() {
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
       ? renderTelegram({ person: other(), other: me(), tg: state.tg })
       : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
+    case 'settings': return { html: renderSettings({ back: backLabel(), count: (name) => views.inMyView().filter((i) => i.area === name).length }) };
     case 'telegram-areas': return { html: renderQuestions({ areas: state.areas, back: backLabel() }) };
     case 'review':
     case 'time':
@@ -339,7 +348,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready()), now: new Date(),
+        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready())), now: new Date(),
       });
     }
   }
@@ -352,8 +361,9 @@ function renderPanes() {
   const opened = state.stack.length > 0;
   let list = null;
   if (opened) {
-    state.route = state.stack[state.stack.length - 1];
-    try { list = renderRoute(); } finally { state.route = here; }
+    const { stack } = state;
+    state.route = stack[stack.length - 1]; state.stack = stack.slice(0, -1);   // so its Back names the screen before it, not itself
+    try { list = renderRoute(); } finally { state.route = here; state.stack = stack; }
   } else {
     list = renderRoute();
   }
@@ -375,6 +385,8 @@ function markOpen() {
 function keepThreadInputs() {
   const run = document.getElementById('run-text');
   if (run) state.run.text = run.value;
+  const stuckBox = document.getElementById('stuck-reason');
+  if (stuckBox) state.thr.stuckText = stuckBox.value;
   const post = document.getElementById('post-text');
   if (post) state.thr.postText = post.value;
   for (const t of document.querySelectorAll('[data-draft-text]')) { const u = state.dr[t.dataset.draftText]; if (u && u.editing) u.text = t.value; }
@@ -390,6 +402,7 @@ function render() {
   shellEl.classList.toggle('no-tabbar', signin);
   if (signin) {
     line.hidden = true;
+    shutChoices(); window.homeBaseGarden?.close();   // nothing lies over the sign-in screen
     screen.innerHTML = renderSignin(state.signin);
   } else if (state.screen === 'loading') {
     line.hidden = true;
@@ -451,7 +464,7 @@ function currentLook() {
 
 // What the Stage 6 screens need from here.
 const stage6Ctx = {
-  render,
+  render, toast, noAnswer: (err) => !SAMPLE && api.noAnswer(err),
   source: () => import('./data6.js'),
   timeOn: () => TIME_ON || (SAMPLE && /^(task-(timing|asked)|time)/.test(state.s6look)),
   isMine: (i) => i.owner_id === me().id,
@@ -460,6 +473,12 @@ const stage6Ctx = {
   itemsChanged: (id = '', closed = false) => { edits += 1; if (id) tellEmail(id, closed); if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item, or closed it
 };
 
+const settingsCtx = {
+  render, toast, noAnswer: stage6Ctx.noAnswer,
+  source: () => import('./data-settings.js'),
+  plainError: stage6Ctx.plainError,
+  areasChanged: stage6Ctx.itemsChanged,   // the items and areas are read again
+};
 const questionsCtx = { render, toast, areas: () => state.areas, source: () => import('./questions-data.js'), plainError: stage6Ctx.plainError };
 
 function scrollTop() { document.getElementById('scroll').scrollTo({ top: 0 }); }
@@ -473,6 +492,7 @@ function go(route) {
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
   if (route.name === 'task') openTime(item(route.id), stage6Ctx);
   if (route.name === 'telegram-areas') openQuestions(questionsCtx);
+  else if (route.name === 'settings') openSettings(settingsCtx);
   else if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
   if (!swap) scrollTop();
 }
@@ -521,6 +541,7 @@ function loadSample() {
   state.s6look = '';
   resetStage6(sampleStage6('', state.today));
   resetTime(sampleStage6('', state.today));
+  resetSettings(sampleSettings());
   resetQuestions(sampleQuestions(''));
   state.screen = 'app';
 }
@@ -569,6 +590,7 @@ function applySampleLook(look) {
     'task-asked': ['today', [{ name: 'today' }], { name: 'task', id: 's7' }],
     time: ['more', [{ name: 'more' }], { name: 'time' }],
     'time-empty': ['more', [{ name: 'more' }], { name: 'time' }],
+    settings: ['more', [{ name: 'more' }], { name: 'settings' }],
     garden: ['more', [{ name: 'more' }], { name: 'garden' }],
     'garden-new': ['more', [{ name: 'more' }], { name: 'garden' }],
     'garden-full': ['more', [{ name: 'more' }], { name: 'garden' }],
@@ -581,6 +603,7 @@ function applySampleLook(look) {
     state.tab = tab; state.stack = stack; state.route = route;
     if (look.startsWith('draft')) { state.draftLook = look; setDrafts(sampleDrafts(look)); }
     if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
+    if (route.name === 'settings') openSettings(settingsCtx);
     if (route.name === 'task') { state.s6look = look; resetTime(sampleStage6(look, state.today)); openTime(item(route.id), stage6Ctx); }
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
@@ -601,33 +624,59 @@ function readHash() {
 
 // ---------- Real ----------
 
+let left = null;                // whose screen it was when the sign-in ran out, and where
+let signedInAs = '';            // whose sign-in the last read used
 let loadNo = 0;                 // the newest read; an older one, or one from before Sign out, is dropped
 let edits = 0;                  // changes saved from this page; a read that overlaps one is read again
 
+// Nothing one parent typed or picked is shown to the other.
+function forgetTyped() {
+  Object.assign(state, { add: null, dr: {}, task: null, run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+    thr: { stuckFor: '', stuckText: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false } });
+  resetStage6(); resetQuestions(); resetTime(); newIds.clear(); unclear.clear(); state.listWorking = '';
+}
+
 async function loadAll({ quiet = false } = {}) {
-  const no = ++loadNo;
-  const editsBefore = edits;
+  let no = ++loadNo;
+  const editsBefore = edits; const unsureBefore = unsure; const unclearBefore = [...unclear];
   if (!quiet) { state.screen = 'loading'; render(); }
   try {
     const session = await api.currentSession();
     if (no !== loadNo) return;
-    if (!session) { state.screen = 'signin'; render(); return; }
+    if (!session) {
+      if (state.screen === 'app' && me()?.id) {
+        keepTitle(); left = { id: me().id, route: state.route, stack: state.stack, tab: state.tab };
+        toast('Your sign-in ran out. Sign in again: what you typed is kept.', 'error');
+      }
+      state.screen = 'signin'; render(); return;
+    }
+    // Another parent on this phone: the first one's words, lists and name go before anything is read, since that read can fail.
+    if (signedInAs && signedInAs !== session.user.id) {
+      wipe(); left = null; no = loadNo;
+      state.screen = 'loading'; render();
+      phoneState(api).catch(() => {});   // notices for the first parent stop on this phone
+    }
+    else if (!signedInAs) phoneState(api).catch(() => {});   // a page just opened: a notice number that is not this parent's stops here
+    signedInAs = session.user.id;
     const [person, people, areas, items, cards, backup, out, pause, health, drafts] = await Promise.all([
-      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch(() => (quiet ? state.cards : null)),
+      api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch((e) => { notSure(e); return quiet ? state.cards : null; }),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
-      api.loadTelegramPause().catch(() => null), api.loadSystemHealth().catch(() => null),
-      api.loadDrafts().catch(() => state.drafts),
+      api.loadTelegramPause().catch(() => null), api.loadSystemHealth().catch((e) => { notSure(e); return null; }),
+      api.loadDrafts().catch((e) => { notSure(e); return state.drafts; }),
     ]);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
       api.loadPresses(person.space).catch(() => state.presses),
-      api.loadBatch(person.space, today).catch(() => (state.batch && state.batch.batch_date === today ? state.batch : null)),
+      api.loadBatch(person.space, today).catch((e) => { notSure(e); return state.batch && state.batch.batch_date === today ? state.batch : null; }),
     ]);
     // A message that may have been sent, on a task closed too long ago to be in the list: Today's line must be able to open it.
     const lost = [...new Set((drafts || []).filter((d) => ['sending', 'maybe sent'].includes(d.state) && !items.some((i) => i.id === d.item_id)).map((d) => d.item_id))];
     if (lost.length) items.push(...await api.loadItemsById(lost).catch(() => []));
     if (no !== loadNo) return;
     if (edits !== editsBefore) { loadAll({ quiet }); return; }
+    if (unsure === unsureBefore) unsure = 0;
+    readAgain(unclearBefore, drafts !== state.drafts, cards !== state.cards);
+    if (left && left.id !== person.id) forgetTyped();   // the other parent signed in on this phone
     if (out) state.tg.out = out;
     if (pause) Object.assign(state.tg, pause);
     if (health || !quiet) state.sys.health = health;   // a quiet read that failed keeps what was known (each check says when)
@@ -636,10 +685,16 @@ async function loadAll({ quiet = false } = {}) {
     setDrafts(drafts);
     if (!SAMPLE && Date.now() - triedStuck >= STUCK_AGAIN_MS) { triedStuck = Date.now(); setTimeout(sendStuck, 0); }
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
-    if (state.screen !== 'app') { state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = []; }
+    if (state.screen !== 'app') {
+      state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = [];
+      if (left?.id === person.id && ['task', 'threads', 'area'].includes(left.route.name)) Object.assign(state, { route: left.route, stack: left.stack, tab: left.tab });
+      if (left) { state.task = null; state.thr.postError = ''; if (state.add) state.add.errors = {}; for (const u of Object.values(state.dr)) if (u.error !== LOST && !/changed/.test(u.error)) u.error = ''; }   // 'sign in again' has been done
+      left = null; leaving = false;
+    }
     if (state.look === 'offline') state.look = 'today';
     state.screen = 'app';
   } catch (err) {
+    if (quiet && no === loadNo) { unsure += 1; if (staleLine() && !typing() && !state.add) render(); }
     if (quiet || no !== loadNo) return; // keep showing what we have
     state.person = state.person || { id: '', name: '', space: '' };
     state.screen = 'app';
@@ -712,13 +767,22 @@ async function doVerify() {
   render();
 }
 
+let leaving = false;            // signing out by their own tap
 async function doSignOut() {
   if (SAMPLE) { toast('In the real app this signs you out on this phone.'); return; }
+  leaving = true; left = null; newIds.clear();
   try { await forgetPhone(api); } catch { /* never in the way of signing out */ }
   try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
-  // Nothing of this parent's stays for the next one on this phone, typed text included.
+  wipe();
+  render();
+}
+
+// Nothing of this parent's stays for the next one on this phone, typed text included. The one place for it: after Sign out,
+// and when the sign-in ran out and the other parent signs in. A new screen that keeps something in memory clears it here.
+function wipe() {
+  newIds.clear(); document.getElementById('toasts')?.replaceChildren();
   loadNo += 1;
-  resetStage6(); resetQuestions();
+  resetStage6(); resetQuestions(); resetSettings();
   resetTime();
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
   document.getElementById('screen').innerHTML = '';
@@ -730,18 +794,29 @@ async function doSignOut() {
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
   });
-  render();
+  unclear.clear();
 }
 
 // The id a new row is saved under: the same for the same words until it is saved, so a second tap after a lost answer
 // does not add it twice.
-let newId = { for: '', id: '' };
+const newIds = new Map();
 function idFor(what) {
   const key = JSON.stringify(what);
-  if (newId.for !== key) newId = { for: key, id: crypto.randomUUID() };
-  return newId.id;
+  if (!newIds.has(key)) newIds.set(key, crypto.randomUUID());
+  return newIds.get(key);
 }
-const idUsed = () => { newId = { for: '', id: '' }; };
+const idUsed = (what) => { newIds.delete(JSON.stringify(what)); };
+// A task whose save got no answer: the same title again is still that one task, also with another day, area or owner, after
+// midnight, or on a sheet opened anew. What the parent chose differently since the first try goes with it.
+function sameAdd(a, row) {
+  const key = `add ${row.title}`;
+  if (a.tried !== key && state.items.some((i) => i.id === newIds.get(key)?.id)) newIds.delete(key);   // it is on the list, and this is a new sheet: a new task
+  a.tried = key;
+  if (!newIds.has(key)) newIds.set(key, { id: crypto.randomUUID(), row, since: new Set() });
+  const first = newIds.get(key);
+  for (const k of Object.keys(row)) if (row[k] !== first.row[k]) first.since.add(k);
+  return { id: first.id, since: Object.fromEntries([...first.since].map((k) => [k, row[k]])), saved: () => { if (newIds.get(key) === first) newIds.delete(key); } };
+}
 
 // ---------- Changing an item (task screen and Done boxes) ----------
 
@@ -756,7 +831,7 @@ const CHANGES = {
 const ready = () => readyFor(state.drafts, me()?.id, state.items, state.today);
 const WILL_NOT_GO = ['waiting', 'redraft asked'];   // a draft in one of these, on a closed task, is never sent
 async function applyChange(id, kind, quiet = false) {
-  const it = item(id);
+  const it = item(id); const who = me().id;
   let updated;
   if (SAMPLE) {
     await new Promise((r) => setTimeout(r, 500));
@@ -766,7 +841,8 @@ async function applyChange(id, kind, quiet = false) {
   } else {
     updated = await api.changeItem(id, CHANGES[kind].patch(), it);
   }
-  edits += 1;
+  if (me()?.id !== who) return updated;   // signed out meanwhile: nothing is said to the next one on this phone
+  edits += 1; unclear.delete(id);
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   if (!quiet) toast(CHANGES[kind].saved(updated));
@@ -792,6 +868,39 @@ function tellEmail(id, closed) {
   }
 }
 
+const stillSaving = (id) => { if (id !== state.listWorking) toast('Still saving the last one. Try this one again in a moment.', 'error'); };
+// No answer came: it may have been saved. The list is read again as soon as the connection allows, so it does not go on showing the old state.
+let unsure = 0;
+function notSure(err) { if (!SAMPLE && !err?.code) unsure += 1; }
+// Given up on: what was chosen may still arrive. Until the list has been read again, that one takes only the same choice.
+const unclear = new Map();      // the id of a task, a draft or a card, and what was chosen
+function noAnswerFor(id, what, err) { if (!SAMPLE && api.noAnswer(err)) unclear.set(id, { what }); }
+function stillUnclear(id, what) {
+  if (!unclear.has(id) || unclear.get(id).what === what) return false;
+  toast('Home Base is still looking whether your last choice was saved. Try again in a moment.', 'error');
+  loadAll({ quiet: true });
+  return true;
+}
+// The list was read again: what was given up on stands there as it is now.
+function readAgain(before, draftsRead, cardsRead) {
+  for (const [id, x] of before) {
+    const read = state.drafts.some((d) => d.id === id) ? draftsRead : (state.cards || []).some((c) => c.id === id) ? cardsRead : true;
+    if (!read || unclear.get(id) !== x) continue;
+    unclear.delete(id);
+    if (state.task?.error && state.route.id === id) state.task = null;
+    if (state.dr[id]) state.dr[id].error = '';
+  }
+}
+function saysWaiting(n) {
+  document.getElementById('toast-wait')?.remove();
+  if (!n || state.screen !== 'app') return;
+  const el = document.createElement('div');
+  el.id = 'toast-wait'; el.className = 'toast toast-ok'; el.setAttribute('role', 'status'); el.textContent = 'Still waiting for an answer.';
+  document.getElementById('toasts').append(el);
+}
+function lookAgainNow() { unsure += 1; if (state.screen === 'app' && me()?.id && !typing() && !state.add) loadAll({ quiet: true }); }
+const typing = () => !!document.activeElement?.matches('input, textarea');
+
 const CHANGED = 'This one had already changed. Here is how it stands now.';
 // Changed on another phone since this screen was drawn: nothing was saved, so read it again and say so.
 async function changedMeanwhile() {
@@ -810,7 +919,8 @@ const swipeHint = { key: 'hb-swipe-hint-seen', mem: false,
 // The symbol beside a Today card: the same choices as a swipe, in a small sheet.
 function symbolChoices(id, from) {
   const it = item(id);
-  if (!it || state.listWorking) return;
+  if (!it) return;
+  if (state.listWorking) { stillSaving(id); return; }
   const rows = it.state === 'done' ? [{ id: 'reopen', label: 'Mark not done', sub: 'It goes back on your list' }]
     : [{ id: 'done', label: 'Done' }, ...(IN_LATER(it, state.today) ? [] : [{ id: 'later', label: 'Not now', sub: 'It leaves today. Its date does not change' }])];
   rows.push({ id: 'open', label: 'Open it', sub: 'See the whole task' });
@@ -826,6 +936,7 @@ const LEFT_ALONE = 'It has changed since then, so it was left as it is.';
 // Undo waits for a change that is still saving, then puts back what the swipe changed, only if the item is still as the
 // swipe left it: with the same owner, and not changed by the other phone, a run or another tap.
 async function undoSwipe(id, before, after) {
+  if (stillUnclear(id, 'undo')) return;
   const who = me()?.id;
   while (state.listWorking) await new Promise((r) => setTimeout(r, 100));
   if (state.screen !== 'app' || me()?.id !== who) return;   // signed out meanwhile
@@ -836,6 +947,7 @@ async function undoSwipe(id, before, after) {
   render();
   try {
     const back = SAMPLE ? before : await api.changeItem(id, wasDone ? api.backFromDone(before) : api.backFromNotNow(before), after, { still: true });
+    if (me()?.id !== who) return;
     edits += 1;
     state.items = state.items.map((i) => (i.id === id ? back : i));
     if (wasDone) openTime(back, stage6Ctx);
@@ -843,7 +955,9 @@ async function undoSwipe(id, before, after) {
     if (!wasDone && typeof DAY_ON !== 'undefined' && DAY_ON && !SAMPLE) refreshDay();   // it counts for today again (only where "choosing the day" is joined in)
   } catch (err) {
     if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // changed elsewhere meanwhile: read it again and say so
-    toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
+    // The first Undo went with its message, so this one brings its own.
+    if (me()?.id !== who) return;
+    noAnswerFor(id, 'undo', err); notSure(err); toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error', () => undoSwipe(id, before, after));
   }
   state.listWorking = '';
   render();
@@ -854,13 +968,19 @@ async function swipeToday(id, kind, bySwipe = true) {
   if (state.listWorking) return;
   const before = item(id);
   if (!before) return;
+  if (stillUnclear(id, kind)) { render(); return; }
+  const who = me().id;
   state.listWorking = id;
   render();
   try {
     const after = await applyChange(id, kind, true);
+    if (me()?.id !== who) return;   // signed out meanwhile
     toast(kind === 'done' ? 'Done.' : CHANGES.later.saved(after).replace('Moved to later.', 'Not now.'), 'ok', () => undoSwipe(id, before, after));
   } catch (err) {
     if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // closed elsewhere meanwhile: read it again and say so
+    if (me()?.id !== who) return;
+    noAnswerFor(id, kind, err);
+    notSure(err);
     toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
   }
   state.listWorking = '';
@@ -870,6 +990,8 @@ async function swipeToday(id, kind, bySwipe = true) {
 async function changeTask(kind) {
   const id = state.route.id;
   const here = () => state.route.name === 'task' && state.route.id === id;   // not gone elsewhere meanwhile
+  if (stillUnclear(id, kind)) return;
+  const who = me().id;
   state.task = { working: kind, error: '' };
   render();
   try {
@@ -878,6 +1000,9 @@ async function changeTask(kind) {
     if (kind === 'later' && here()) { back(); return; }
   } catch (err) {
     if (err.kind === 'changed') { if (here()) state.task = null; await changedMeanwhile(); return; }
+    if (me()?.id !== who) return;
+    noAnswerFor(id, kind, err);
+    notSure(err);
     const msg = api ? api.plainError(err, 'change') : 'That change was not saved. Try again.';
     if (here()) state.task = { working: '', error: msg };
     toast(msg, 'error');
@@ -886,13 +1011,18 @@ async function changeTask(kind) {
 }
 
 async function toggleDone(id) {
-  if (state.listWorking) return;
+  if (state.listWorking) { stillSaving(id); return; }
+  const kind = item(id).state === 'done' ? 'reopen' : 'done'; const who = me().id;
+  if (stillUnclear(id, kind)) return;
   state.listWorking = id;
   render();
   try {
-    await applyChange(id, item(id).state === 'done' ? 'reopen' : 'done');
+    await applyChange(id, kind);
   } catch (err) {
     if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }
+    if (me()?.id !== who) return;
+    noAnswerFor(id, kind, err);
+    notSure(err);
     toast(api ? api.plainError(err, 'change') : 'That change was not saved. Try again.', 'error');
   }
   state.listWorking = '';
@@ -914,11 +1044,13 @@ function closeAdd() {
 
 async function saveAdd() {
   const a = state.add;
+  const now = SAMPLE ? state.today : api.householdToday();   // not the list's day: that one can be old
   a.title = document.getElementById('add-title')?.value || '';
-  const built = buildRow(a, { areas: state.areas, person: me(), today: state.today });
+  const built = buildRow(a, { areas: state.areas, person: me(), today: now });
   a.errors = built.errors || {};
   if (built.errors) { render(); return; }
   a.working = true;
+  const who = me().id;
   render();
   try {
     let added;
@@ -930,18 +1062,25 @@ async function saveAdd() {
         detail: '', for_whom: '', due_on: null, usual_minutes: null, closed_at: null, closer: '',
       };
     } else {
-      added = await api.addItem({ ...built.row, id: idFor(built.row) });
-      idUsed();
+      const one = sameAdd(a, built.row);
+      added = await api.addItem({ ...built.row, id: one.id }, one.since);
+      one.saved();
     }
+    if (me()?.id !== who) return;   // signed out meanwhile
     edits += 1;
     state.items = [...state.items.filter((i) => i.id !== added.id), added];
-    state.add = null;
+    if (state.add === a) state.add = null;   // closed meanwhile and a new one begun: that one stays
+    else keepTitle();
     const whose = added.owner_id === me().id ? '' : ` for ${added.owner}`;
-    toast(`Added${whose}${added.plate_on === state.today && added.owner_id === me().id ? ' to today' : ''}.`);
+    toast(`Added${whose}${added.plate_on === now && added.owner_id === me().id ? ' to today' : ''}.`);
   } catch (err) {
     a.working = false;
+    if (me()?.id !== who) return;
     a.errors = { save: api ? api.plainError(err, 'add') : 'That was not saved. Try again.' };
-    toast(a.errors.save, 'error');
+    // Its words are named only to the parent who typed them.
+    if (me()?.id === who) toast(state.screen === 'app' && state.add && state.add !== a ? (err?.code ? `Not saved: “${a.title.trim()}”. Add it again.` : `No answer about “${a.title.trim()}”. Look on your list before you add it again.`) : a.errors.save, 'error');   // no answer: it may be saved
+    if (state.add && state.add !== a) keepTitle();
+    else if (state.screen === 'app' && me()?.id === who) state.add = a;   // shut while it was saving: opened again with their words
   }
   render();
 }
@@ -1097,7 +1236,20 @@ function lookAgain(ms) { clearTimeout(againTimer); againTimer = setTimeout(async
   if (!await rereadDrafts() && lostOnes().length) lookAgain(LOOK_AGAIN_MS);   // still offline: again later, or when the connection returns
 }, ms); }
 const lostOnes = () => Object.values(state.dr).filter((u) => u.error === LOST && !u.working);
-function onOnline() { if (me() && !SAMPLE && lostOnes().length) rereadDrafts(); }
+// The open screen's own read did not come through: again, when the connection is back and once a minute until it does.
+function rereadScreen() {
+  if (SAMPLE || !api || state.screen !== 'app') return;
+  const { name } = state.route;
+  if (isStage6(name)) rereadStage6(stage6Ctx);
+  if (name === 'telegram' && state.tg.lost && !state.tg.working) loadTg();
+  if (name === 'system' && !state.sys.phone.is) loadPhone();
+}
+function onOnline() {
+  if (!me() || SAMPLE) return;
+  rereadScreen();
+  if (lostOnes().length) rereadDrafts();
+  if ((unsure || unclear.size || api.householdToday() !== state.today) && state.screen === 'app' && !typing() && !state.add) loadAll({ quiet: true });
+}
 // A minute after the connection was lost, the list says for sure: a draft still waiting never got there. Before that, it may be on its way.
 // asked: when this list was asked for. A slow answer shows how it stood then, not now.
 function settleLost(asked) {
@@ -1128,6 +1280,7 @@ const DRAFT_SAID = { unapprove: 'Your approval is taken back. Nothing is sent.',
 async function draftTap(id, what) {
   const d = state.drafts.find((x) => x.id === id);
   const u = state.dr[id];
+  const who = me()?.id;
   if (!d || !u || u.working) return;
   keepThreadInputs();
   u.error = '';
@@ -1138,6 +1291,7 @@ async function draftTap(id, what) {
   }
   if (what === 'redraft') u.error = textError(u.feedback, MAX_FEEDBACK, 'Say what to change.');
   if (u.error) { render(); return; }
+  if (stillUnclear(id, what)) return;
   const text = what === 'approve' ? u.text : u.feedback.trim();
   let out = { state: d.channel === 'email' ? 'sent' : 'approved' };
   u.working = what;
@@ -1146,10 +1300,11 @@ async function draftTap(id, what) {
     if (SAMPLE) await new Promise((res) => setTimeout(res, 300));
     else if (what === 'approve' || what === 'send-now') out = await api.sendDraft(d, what === 'approve' ? text : undefined);
     else await api.draftDo(what, d, text);
-    edits += 1;
+    if (me()?.id !== who) return;   // signed out meanwhile
+    edits += 1; unclear.delete(id);
     delete state.dr[id];   // the version moved on by her own hand, not under it
     const rows = SAMPLE ? null : await api.loadDrafts().catch(() => null);
-    if (!me()) return;     // signed out meanwhile
+    if (me()?.id !== who) return;     // signed out meanwhile, or the other parent signed in
     // Saved. If the list could not be read again, show what was saved.
     const now = new Date().toISOString();
     const sent = { state: { 'waiting to go': 'approved', 'not sent': 'waiting', refused: d.state }[out.state] || out.state, sent_at: now, claimed_at: now, approved_at: now };
@@ -1169,12 +1324,15 @@ async function draftTap(id, what) {
     } else toast(DRAFT_SAID[what]);
     if (what === 'redraft') pressRedraft(d.item_id);
   } catch (err) {
+    if (me()?.id !== who) return;
+    noAnswerFor(id, what, err);
     let msg = api ? api.draftError(err) : 'That was not saved. Try again.';
     // Trouble while sending: it may have gone through all the same. Show where it stands; her words stay if that can't be read.
     if (!SAMPLE && (what === 'approve' || what === 'send-now') && !(err.answered && err.status === 400)) {
       const rows = await api.loadDrafts().catch(() => null);
-      if (rows && me()) {
-        // Kept: the reply she picked and her own words. Afresh only if the approval itself was saved (they are the draft's now).
+      if (me()?.id !== who) return;
+      if (rows) {
+        // Kept: the reply the parent picked and their own words. Afresh only if the approval itself was saved (they are the draft's now).
         u.working = '';
         if (what === 'send-now' || rows.find((x) => x.id === id)?.chosen_text === text) delete state.dr[id];
         setDrafts(rows);
@@ -1186,7 +1344,7 @@ async function draftTap(id, what) {
       }
     }
     if (!state.dr[id]) await rereadDrafts();
-    // The draft changed under this tap: the database refuses the old version, so nothing went. Say that it changed, or new words read as hers.
+    // The draft changed under this tap: the database refuses the old version, so nothing went. Say that it changed, or new words read as the parent's own.
     const now = state.drafts.find((x) => x.id === id);
     if (what === 'approve' && now && now.version !== d.version && now.state === 'waiting' && now.chosen_text !== text) msg = 'This draft changed while you approved it, so nothing was sent. Read it again before you approve.';
     if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg, lostAt: msg === LOST ? Date.now() : 0 });
@@ -1237,18 +1395,24 @@ function cardMessage(err) {
 
 async function moveCard(id, patch) {
   const t = state.thr;
+  if (t.cardWorking || stillUnclear(id, patch.state)) return;
+  const who = me().id;
   t.cardWorking = id;
   render();
   try {
     const card = SAMPLE
       ? await new Promise((res) => setTimeout(() => res({ ...state.cards.find((c) => c.id === id), ...patch, updated_at: new Date().toISOString() }), 300))
-      : await api.changeCard(id, patch);
-    edits += 1;
+      : await api.changeCard(id, patch, state.cards.find((c) => c.id === id));
+    if (me()?.id !== who) return;
+    edits += 1; unclear.delete(id);
     state.cards = (state.cards || []).map((c) => (c.id === id ? card : c));
     t.stuckFor = '';
     t.stuckError = '';
     toast(patch.state === 'asked' ? 'Back to asked.' : `Marked ${patch.state}.`);
   } catch (err) {
+    if (me()?.id !== who) return;
+    if (err.kind === 'changed') { t.cardWorking = ''; await changedMeanwhile(); return; }
+    noAnswerFor(id, patch.state, err); notSure(err);
     toast(cardMessage(err), 'error');
   }
   t.cardWorking = '';
@@ -1257,7 +1421,8 @@ async function moveCard(id, patch) {
 
 function cardTo(id, to) {
   if (to === 'stuck') {
-    Object.assign(state.thr, { stuckFor: id, stuckError: '' });
+    document.getElementById('stuck-reason')?.remove();   // another card's reason stays with that card
+    Object.assign(state.thr, { stuckFor: id, stuckText: '', stuckError: '' });
     render();
     document.getElementById('stuck-reason')?.focus();
     return;
@@ -1279,7 +1444,7 @@ async function savePost() {
   const thread = state.route.tab || me().space;
   t.postError = !text ? 'Write something to post.' : cardTextError(text);
   if (t.postError) { render(); return; }
-  t.postWorking = true;
+  t.postWorking = true; const who = me().id;
   render();
   try {
     const card = SAMPLE
@@ -1288,7 +1453,8 @@ async function savePost() {
         stuck_reason: null, item_id: null, run_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       }), 300))
       : await api.postCard(thread, text, me().space, idFor([thread, text]));
-    if (!SAMPLE) idUsed();
+    if (!SAMPLE) idUsed([thread, text]);
+    if (me()?.id !== who) return;
     edits += 1;
     state.cards = [card, ...(state.cards || []).filter((c) => c.id !== card.id)];
     t.postText = '';
@@ -1296,6 +1462,7 @@ async function savePost() {
     if (box) box.value = '';
     toast(thread === 'shared' ? 'Posted to Shared.' : thread === me().space ? 'Posted to your thread.' : `Posted to ${other().name}’s thread.`);
   } catch (err) {
+    if (me()?.id !== who) return;
     t.postError = api ? api.plainError(err, 'add') : 'That was not posted. Try again.';
     toast(t.postError, 'error');
   }
@@ -1315,6 +1482,8 @@ function onSubmit(e) {
     doPress();
   } else if (e.target.id === 'post-form') {
     savePost();
+  } else if (e.target.dataset.setForm) {
+    submitSettings(e.target, settingsCtx);
   } else if (e.target.dataset.stuckCard) {
     saveStuck(e.target.dataset.stuckCard);
   }
@@ -1369,6 +1538,7 @@ function onClick(e) {
   }
 
   if (d.time) { clickTime(d, stage6Ctx); return; }
+  if (d.set) { clickSettings(d, settingsCtx); return; }
   if (d.q) { clickQuestions(d, questionsCtx); return; }
   if (d.s6) { clickStage6(d, stage6Ctx); return; }
   if (d.back) { back(); return; }
@@ -1421,6 +1591,7 @@ function onClick(e) {
     case 'tg-unlink-yes': tgUnlink(); return;
     case 'tg-resume': tgResume(); return;
     case 'status-line':
+      if (staleLine()) { loadAll({ quiet: true }); return; }
       if (!SAMPLE && draftLine(state.drafts, me().id)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
@@ -1466,8 +1637,9 @@ function onVisible() {
 const STALE_MS = 15 * 60 * 1000;
 function keepFresh() {
   if (document.visibilityState !== 'visible' || state.screen !== 'app' || state.add || state.listWorking || state.task?.working) return;
-  if (document.activeElement?.matches('input, textarea')) return;
-  if (api.householdToday() !== state.today || Date.now() - state.loadedAt > STALE_MS) loadAll({ quiet: true });
+  if (typing()) return;
+  rereadScreen();
+  if (unsure || unclear.size || api.householdToday() !== state.today || Date.now() - state.loadedAt > STALE_MS) loadAll({ quiet: true });
 }
 
 // ---------- System (under More) ----------
@@ -1523,13 +1695,14 @@ async function loadTg() {
     const [t, out, health] = await Promise.all([api.loadTelegram(), api.loadOutboxProblems().catch(() => null), api.loadSystemHealth().catch(() => null)]);
     if (state.tg !== tg) return;   // signed out meanwhile
     if (health) state.sys.health = health;   // so Today's line follows Send again and Resume
-    Object.assign(state.tg, t);
+    if (tg.lost) tg.error = '';   // it said there was no connection
+    Object.assign(state.tg, t, { read: true, lost: false });
     if (out) state.tg.out = out;
     const mine = t.links.find((l) => l.person === me().space);
     if (mine && mine.linked_at) state.tg.code = null;
   } catch (err) {
     if (state.tg !== tg) return;
-    state.tg.error = api.plainError(err);
+    state.tg.error = api.plainError(err); state.tg.lost = !err?.code;
   }
   if (state.route.name === 'telegram') render();
 }
@@ -1682,7 +1855,7 @@ if (SAMPLE) {
   render();
   window.addEventListener('hashchange', () => { applySampleLook(readHash()); render(); });
 } else {
-  import('./data.js').then((m) => { api = m; loadAll(); setInterval(keepFresh, 60 * 1000); }).catch(() => {
+  import('./data.js').then((m) => { api = m; api.whileSaving(saysWaiting, lookAgainNow); api.onSignedOut(() => { if (state.screen === 'app' && me()?.id && !leaving) loadAll({ quiet: true }); }); loadAll(); setInterval(keepFresh, 60 * 1000); }).catch(() => {
     state.person = { id: '', name: '', space: '' };
     state.screen = 'app'; state.look = 'offline'; render();
   });

@@ -1,0 +1,25 @@
+/* Settings under More (draft, switched off), in quiet words. Only tokens from styles.css. */
+.set-part { margin-top: 16px; }
+.set-part .run-line { margin-top: 6px; }
+.set-word { padding: 0 2px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.set-words { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 6px; }
+.set-said { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--sage-deep); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: var(--fs-md); }
+.set-row .set-time { width: 150px; flex: none; }
+.set-days { margin: 8px 0 0; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.set-days div { display: flex; justify-content: space-between; padding: 6px 0; border-top: var(--bw-thin) solid var(--line); }
+.set-days div:first-child { border-top: 0; }
+.set-days dd { margin: 0; color: var(--ink-soft); }
+.set-areas { margin: 6px 0 0; padding: 0; list-style: none; }
+.set-areas li + li { border-top: var(--bw-thin) solid var(--line); }
+.set-area { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.set-in { color: var(--ink-soft); font-size: var(--fs-xs); }
+.set-dots { flex: none; width: var(--tap); height: var(--tap); background: none; border: 0; color: var(--ink-soft); letter-spacing: 1px; cursor: pointer; }
+.set-dots[aria-expanded="true"] { color: var(--sage); }
+.set-choices { padding: 0 0 12px; }
+.set-pills { margin-top: 6px; }
+.set-pills .chip { min-height: var(--tap); background: none; border: var(--bw-thin) solid var(--line); font-weight: var(--fw-regular); }
+/* Inside a sentence the word keeps a full thumb's height without pushing the lines apart. */
+.run-line .set-word { display: inline-block; min-height: 0; padding: 12px 2px; margin: -12px 0; font-size: inherit; line-height: 1.5; }
+.set-source + .set-source { margin-top: 22px; }
+.set-dots { margin-right: -10px; }

@@ -42,11 +42,9 @@ html.sz { --rail-w: 92px; --safe-left: env(safe-area-inset-left, 0px); --safe-ri
 
   /* Cards and rows two across; each keeps its size, none is stretched. */
   html.sz .cards, html.sz .area-list, html.sz .rows, html.sz .list-cards, html.sz .thread-list {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start;
   }
-  html.sz .group .list-row + .list-row { margin-top: 0; }
-  html.sz .group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
-  html.sz .group-title { grid-column: 1 / -1; margin-bottom: 0; }
+  /* A section under its own heading stays one column: most hold one or two things, and two across left half the page empty. */
 
   /* The Add sheet becomes a centred panel instead of a full-width drawer. */
   html.sz .sheet {
@@ -91,7 +89,7 @@ html.sz { --rail-w: 92px; --safe-left: env(safe-area-inset-left, 0px); --safe-ri
 /* ----- Direction B: two panes (Zainab's pick, Dec 22) -----
    The list on the left, what was opened from it on the right. Today, Areas and More; Threads stays one page. */
 @media (min-width: 900px) {
-  html.sz-b .panes { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  html.sz-b .panes { display: grid; grid-template-columns: minmax(320px, min(440px, 42%)) minmax(0, 1fr);   /* the list takes at most 42%, so just above 900 wide the opened side is not starved */ column-gap: 28px; align-items: start; }
   html.sz-b .pane-list { min-width: 0; }
   html.sz-b .pane-list .cards, html.sz-b .pane-list .area-list, html.sz-b .pane-list .rows, html.sz-b .pane-list .list-cards,
   html.sz-b .pane-list .group { grid-template-columns: 1fr; }
@@ -116,7 +114,7 @@ html.sz { --rail-w: 92px; --safe-left: env(safe-area-inset-left, 0px); --safe-ri
 }
 @media (min-width: 1500px) {
   html.sz-b .pane-detail > * { max-width: 760px; }
-  html.sz-b .pane-detail .rows, html.sz-b .pane-detail .list-cards, html.sz-b .pane-detail .group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The opened side stays one column at every width: two made each row too narrow for its title, and a section with one thing left half the pane empty. */
 }
 
 /* Threads is a conversation: one reading column at every width, never side by side. */

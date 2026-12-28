@@ -6,4 +6,10 @@ export const SUPABASE_URL = 'https://zaevnocgkwqvyxizzzuj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_UxEFmLdzGnONcgQVoNyffg_KYis-uAp';
 // The public half of the key that signs phone notifications (Stage 5). Empty = not made yet: the section stays hidden.
 export const PHONE_KEY = 'BLB3rwCTbW5KhjHt__iCiS1U0YC5chfb9LKy-WSAn1bEcQhmaldMtF1lPegZNsFxFx6wOEahzOk6ufi6zjg537w';
+// DRAFTS, switched off (stage/settings). Settings under More needs docs/drafts/settings/settings.sql live first.
+export const SETTINGS_ON = true;
+// Renaming and joining areas, on that same screen: its own switch. Stays off until everything in docs/drafts/settings/area-names.md is live.
+export const AREAS_ON = false;
+// How often the phones buzzed, in the weekly review (buzz_count is live).
+export const BUZZ_ON = false;
 export const HOUSEHOLD_TZ = 'America/New_York';

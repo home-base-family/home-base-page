@@ -70,14 +70,14 @@ function runPanel({ press, wait, runsToday, run }) {
     </section>`;
 }
 
-function cardHtml(c, { me, other, stuckFor, cardWorking, stuckError, whenOf }) {
+function cardHtml(c, { me, other, stuckFor, stuckText = '', cardWorking, stuckError, whenOf }) {
   const [label, cls] = TAG[c.state] || [c.state, 'tag-sand'];
   let actions = '';
   if (stuckFor === c.id) {
     actions = `
       <form class="stuck-form" id="stuck-form-${esc(c.id)}" data-stuck-card="${esc(c.id)}" novalidate>
         <label class="field-label" for="stuck-reason">Why is it stuck?</label>
-        <input class="field${stuckError ? ' has-error' : ''}" id="stuck-reason" maxlength="500" autocomplete="off">
+        <input class="field${stuckError ? ' has-error' : ''}" id="stuck-reason" maxlength="500" autocomplete="off" value="${esc(stuckText)}">
         ${stuckError ? `<p class="field-error" id="stuck-error">${esc(stuckError)}</p>` : ''}
         <div class="card-actions card-actions-2">
           <button class="btn-secondary btn-small" id="stuck-cancel" type="button" data-stuck-cancel="1">Cancel</button>
@@ -109,7 +109,7 @@ export function renderThreads(v) {
   const inTab = (cards || []).filter((c) => c.thread === tab);
   const open = inTab.filter((c) => c.state !== 'done');
   const done = inTab.filter((c) => c.state === 'done');
-  const opts = { me, other, stuckFor: v.stuckFor, cardWorking: v.cardWorking, stuckError: v.stuckError, whenOf: v.whenOf };
+  const opts = { me, other, stuckFor: v.stuckFor, stuckText: v.stuckText, cardWorking: v.cardWorking, stuckError: v.stuckError, whenOf: v.whenOf };
 
   let body;
   if (!cards) {

@@ -93,7 +93,7 @@ function one(d, k, { ui, meId, timeOf, open, now, all }) {
   const who = esc(d.sender_name);
   const to = esc(d.recipient_label);
 
-  if (d.state === 'sent') return `${panel('Sent', `To ${to}, at ${timeOf(d.sent_at)}.`)}${where(d)}${words(d.chosen_text)}`;
+  if (d.state === 'sent') return `${panel('Sent', `To ${to}, at ${timeOf(d.sent_at)}.${d.channel === 'email' ? ` If the address turns out to be wrong, the notice comes to ${mine ? 'your' : `${who}’s`} own email, not here.` : ''}`)}${where(d)}${words(d.chosen_text)}`;
   if (d.state === 'maybe sent') {
     return `${panel('This may have been sent', mine ? `Home Base took it to send at ${timeOf(d.claimed_at)} and never heard back. Look in your sent messages, then say which it was. It is never sent again by itself.`
       : `${who} needs to check whether it went.`, 'is-warn')}${where(d)}${words(d.chosen_text)}
@@ -104,7 +104,7 @@ function one(d, k, { ui, meId, timeOf, open, now, all }) {
   if (d.state === 'approved') {
     const email = d.channel === 'email';
     const line = email ? 'It has not gone out yet. Home Base tries again when you open the app.' : 'Home Base can send email only, so send this one yourself, then mark the task done.';
-    return `${panel('Approved', mine ? `At ${timeOf(d.approved_at)}. ${line}` : `By ${who}, at ${timeOf(d.approved_at)}.`)}${where(d)}${words(d.chosen_text)}
+    return `${panel('Approved', mine ? `At ${timeOf(d.approved_at)}. ${line}` : `By ${who}, at ${timeOf(d.approved_at)}.${email ? ` It has not gone out yet. Only ${who} can send it.` : ''}`)}${where(d)}${words(d.chosen_text)}
       ${err}${mine ? `${email ? btn('send-now', 'Send it now') : ''}<div class="task-more">${btn('unapprove', 'Take back my approval', 'btn-text')}</div>` : ''}`;
   }
   if (!mine) {

@@ -25,7 +25,8 @@ function areaNames(areas) {
 export function renderAdd({ add, areas, people }) {
   if (!add || !add.open) return '';
   const all = areaNames(areas);
-  const shown = add.moreAreas ? all : all.filter((n) => FIRST.includes(n) || n === add.area);
+  const first = areas.filter((a) => FIRST.includes(a.first_name || a.name)).map((a) => a.name);   // a renamed area keeps its place
+  const shown = add.moreAreas ? all : all.filter((n) => first.includes(n) || n === add.area);
   const chip = (group, value, label, on) =>
     `<button class="chip" id="add-${group}-${slug(value)}" type="button" data-add-${group}="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
   const err = (k) => (add.errors[k] ? `<p class="field-error" id="add-error-${k}" role="alert">${esc(add.errors[k])}</p>` : '');

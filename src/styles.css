@@ -428,6 +428,8 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
   pointer-events: none;
   z-index: 10;
 }
+/* While Add is open: above the sheet, at the top, or a word about a save would be behind it. Not over its button. */
+html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 .toast {
   pointer-events: auto;
   max-width: 100%;
@@ -640,14 +642,18 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 .rows { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .group .list-row + .list-row { margin-top: 8px; }
 .list-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  /* The title has the first claim on the room. When a name and a day would leave it too little, they go on a line of their own below it. */
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; width: 100%;
   min-height: 52px; padding: 8px 16px;
   background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-xl);
   text-align: left; color: var(--ink); font-size: var(--fs-md);
 }
 .list-row:active { background: var(--sand); }
 .list-row.is-waiting { color: var(--ink-soft); }
-.row-title { flex: 1; text-wrap: balance; }
+.row-title { flex: 1 1 11em; min-width: 0; text-wrap: balance; }
+.list-row > .tag { flex: none; }
+/* With a name as well as a day: in a row under 24em across, both go below the title together, not one beside it and one under it. */
+.list-row:has(> .row-owner) .row-title { flex-basis: max(11em, calc((24em - 100%) * 999)); }
 .row-when { flex: none; font-size: var(--fs-xs); color: var(--ink-soft); }
 
 /* Threads (2C): three segments, single column of cards. */
