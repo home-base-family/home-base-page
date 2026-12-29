@@ -114,6 +114,8 @@ button {
   text-align: inherit;
 }
 button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offset: 2px; }
+/* A heading takes the focus when a screen opens, for VoiceOver's place only: nothing to see. */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Shell: frame, page, bottom bar ---------- */
 
@@ -252,6 +254,7 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 
 .chips {
   display: flex;
+  flex-wrap: wrap;   /* on a screen under about 360 wide the last filter ran off the side and could not be reached */
   gap: 8px;
   padding: 6px 0 8px;
 }
@@ -294,6 +297,8 @@ button:focus-visible { outline: var(--bw-thick) solid var(--sage); outline-offse
 }
 .card-area { font-size: var(--fs-xs); color: var(--ink-soft); }
 .card-title { display: block; margin-top: 2px; font-size: var(--fs-md); color: var(--ink); }
+/* A pasted link or one very long word breaks inside its card. */
+.card-title, .row-title, .lc-title, .lc-title-big, .task-title { overflow-wrap: anywhere; }
 
 .card.is-done { background: var(--sage-tint); border-color: var(--sage-line); }
 .card.is-overdue { border-color: var(--clay); }
@@ -717,6 +722,9 @@ html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset
 .sys-row + .sys-row { border-top: var(--bw-thin) solid var(--line); }
 .sys-row .run-count { grid-column: 1 / -1; margin: 0; }
 #phone-panel .btn-text { margin: 12px 0 0 -8px; }
+#ch-mac .btn-text { margin: 4px 0 0 -8px; }
+.ch-ask, .run-panel .chip-wrap + .field-label, .run-panel .field + .field-label { margin-top: 14px; }
+.run-panel .field + .run-count { margin-top: 8px; }
 
 /* Post a card: under the thread. */
 .post-form { margin-top: 20px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }
@@ -920,7 +928,12 @@ html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset
 .draft .btn-text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; font-weight: var(--fw-regular); }
 .draft .task-more { margin-top: 8px; }
 .draft .btn-primary { margin-top: 8px; }
+.draft .task-more + .field-area { margin-top: 14px; }
+.draft a.btn-text { display: inline-flex; align-items: center; }
 .draft .task-more:last-child .btn-text { color: var(--ink-soft); }   /* "Don't send anything": there, but the quietest */
+.draft .task-more:last-child .btn-text[data-draft-do="reword"] { color: var(--sage); }
+.draft-words ins { padding: 0 2px; background: var(--sage-tint); border-radius: var(--r-hair); text-decoration: none; }   /* what the other parent put in */
+.draft-words del { color: var(--ink-soft); }
 .draft-quiet { margin: 8px 0 20px; text-align: center; }
 .draft-option { justify-content: flex-start; }
 .draft-option span { flex: 1; text-align: left; }

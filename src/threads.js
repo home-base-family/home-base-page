@@ -57,7 +57,7 @@ function runPanel({ press, wait, runsToday, run }) {
   return `
     <section class="run-panel" id="run-panel" aria-labelledby="run-title">
       <h2 class="run-title" id="run-title">Do it now</h2>
-      <p class="run-sub">Starts your Claude run now. For now the run only records the press and repeats what you type on your&nbsp;thread.</p>
+      <p class="run-sub">Starts your Claude run now. For now it only writes what you type on a card in your thread below. It does not do it or answer it&nbsp;yet.</p>
       <form id="run-form" class="run-form" novalidate>
         <label class="sr-only" for="run-text">What you want done (optional)</label>
         <textarea class="field field-area${run.error ? ' has-error' : ''}" id="run-text" maxlength="${MAX_CARD}"
@@ -66,7 +66,7 @@ function runPanel({ press, wait, runsToday, run }) {
         <button class="btn-primary btn-wide" id="run-go" type="submit"${busy || wait > 0 ? ' disabled' : ''}>${label}</button>
       </form>
       ${statusBox}
-      <p class="run-count" id="run-count">Runs started today: ${runsToday}</p>
+      <p class="run-count" id="run-count">Runs started from the app today: ${runsToday}</p>
     </section>`;
 }
 

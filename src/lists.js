@@ -11,7 +11,7 @@ function doneBox(item, working) {
   const done = item.state === 'done';
   return `
     <button class="done-box" id="list-done-${esc(item.id)}" type="button" role="checkbox"
-      aria-checked="${done}" data-toggle-done="${esc(item.id)}" ${working ? 'disabled' : ''}>
+      aria-checked="${done}" data-toggle-done="${esc(item.id)}" aria-label="${working ? 'Saving' : 'Done'}: ${esc(item.title)}" ${working ? 'disabled' : ''}>
       <span class="box" aria-hidden="true">${done ? icon('tick', { size: 18 }) : ''}</span>
       <span>${working ? 'Saving' : 'Done'}</span>
     </button>`;

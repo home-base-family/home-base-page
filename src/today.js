@@ -28,11 +28,17 @@ export const IN_LATER = (i, today) => i.state === 'later' && (PUT_OFF_TODAY(i, t
   || !((i.due_on && i.due_on <= today) || (i.plate_on && i.plate_on <= today)));
 // Not on a batch's plate any more: put off today, or in Later with no plate date and nothing due by today.
 const PUT_OFF = (i, today) => PUT_OFF_TODAY(i, today) || (i.state === 'later' && !i.plate_on && !(i.due_on && i.due_on <= today));
+// Planned for today by the parent who owns it, after the saved list began to be made, so the list could not know it. What the list
+// did know and left out stays out, and so does what Claude found in an email or the other parent gave: both are under Left today.
+const OWN_WORDS = new Set(['page', 'telegram', 'duet']);
+const addedSince = (i, batch, today) => i.plate_on === today && i.created_by === i.owner_id && OWN_WORDS.has(i.source)
+  && Date.parse(i.created_at) > Date.parse(batch.run?.started_at || batch.built_at);
 export function computeLists(items, today, batch = null, byId = null) {
   const fromBatch = !!(batch && batch.batch_date === today && byId);
   const mine = new Set(items.map((i) => i.id));   // an item the other parent picked up since is theirs now
   const plate = fromBatch
-    ? (batch.items || []).map((b) => byId.get(b.item_id)).filter((i) => i && mine.has(i.id) && i.state !== 'dropped' && !PUT_OFF(i, today))
+    ? [...new Set([...(batch.items || []).map((b) => byId.get(b.item_id)), ...items.filter((i) => addedSince(i, batch, today))])]
+      .filter((i) => i && mine.has(i.id) && i.state !== 'dropped' && !PUT_OFF(i, today))
     : items.filter((i) => !PUT_OFF_TODAY(i, today) && (i.plate_on === today
       || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today)))));
   const left = items.filter((i) => OPEN(i) && !PUT_OFF_TODAY(i, today) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));

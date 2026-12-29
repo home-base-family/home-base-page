@@ -15,11 +15,12 @@ import { statusLine, statusDetail } from './batch.js';
 import { renderSignin } from './signin.js';
 import { renderTask } from './task.js';
 import {
-  renderDrafts, draftsOf, needsMe, uiFor, textError, draftLine, maybeSent, readyFor, readyLine, sampleDrafts, DRAFT_LOOKS, NEW_DRAFT_BUTTON, stuck, MAX_TEXT, MAX_FEEDBACK, HOLD_MS,
+  renderDrafts, optionsOf, draftsOf, needsMe, uiFor, textError, draftLine, maybeSent, readyFor, readyLine, sampleDrafts, DRAFT_LOOKS, NEW_DRAFT_BUTTON, stuck, toSendByHand, rewriteFor, draftSaid, MAX_TEXT, MAX_FEEDBACK, HOLD_MS,
 } from './drafts.js';
+import { phoneApp, openOnPhone } from './phone-send.js';
 import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
-import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe } from './runs.js';
+import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe, tooSoon } from './runs.js';
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
@@ -27,6 +28,7 @@ import { PHONE_KEY, SETTINGS_ON } from './config.js';
 import { openSettings, renderSettings, clickSettings, submitSettings, resetSettings } from './settings.js';
 import { sampleSettings } from './sample-settings.js';
 import { phoneState, turnOn, turnOff, sendTest, forgetPhone } from './phone.js';
+import { renderChannels, newChannels, channelsTap, channelsInput, sampleChannels, sampleApi, CHANNEL_LOOKS } from './channels.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { isStage6, openStage6, renderStage6, clickStage6, resetStage6, rereadStage6 } from './stage6.js';
@@ -75,6 +77,7 @@ const LOOKS = [
   { id: 'purchase', label: 'Purchase options' },
   { id: 'system', label: 'System' },
   { id: 'system-ok', label: 'System fine' },
+  ...CHANNEL_LOOKS,
   { id: 'telegram', label: 'Telegram' },
   { id: 'telegram-code', label: 'Linking code' },
   { id: 'telegram-linked', label: 'Telegram linked' },
@@ -127,11 +130,12 @@ const state = {
   add: null,                    // the Add sheet's state
   cards: null,                  // thread cards, all three threads, newest first (null: could not read)
   presses: [],                  // my presses, newest first, as presses_shown shows them
-  run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+  run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
   thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
   threadsLook: 'threads',       // sample only: which Threads look is shown
   drafts: [],                   // drafts_shown: every live draft and the lately sent
   dr: {},                       // by draft id: the pick, her words and her feedback on this screen
+  chats: newChannels(),         // WhatsApp and texts under More
   sys: newSys(),                // System under More: every check, and what went wrong
   tg: newTg(),                  // Telegram under More: switch, links, a linking code
   loadedAt: 0,
@@ -169,21 +173,45 @@ let waitTimer = null;           // the one-minute countdown on the button
 // ---------- Small helpers ----------
 
 // Toasts: saved in sage, errors in clay. An error stays at least 15 seconds (row RB2).
+// How long a message stays: long enough to read at a large text size and, with Undo, to reach the button
+// with VoiceOver. It does not leave while a finger, a mouse or the focus is on it.
+const TOAST_MS = { error: 15000, undo: 12000, plain: 5000 };
 function toast(text, kind = 'ok', undo = null) {
   const zone = document.getElementById('toasts');
   const el = document.createElement('div');
   el.className = `toast toast-${kind}`;
   el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.textContent = text;
-  if (undo) {   // draft (stage/buttons): a swipe can be taken back from its own message
-    const b = document.createElement('button');
+  const words = document.createElement('span');
+  words.textContent = text;
+  el.append(words);
+  let b = null;
+  if (undo) {   // a swipe can be taken back from its own message; the button is the very next thing after the words
+    b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-undo'; b.textContent = 'Undo';
-    b.addEventListener('click', (e) => { e.stopPropagation(); el.remove(); undo(); });
+    b.id = `toast-undo-${toastCount += 1}`;
+    b.setAttribute('aria-label', `Undo: ${text}`);
+    b.addEventListener('click', (e) => { e.stopPropagation(); clearTimeout(timer); el.remove(); undo(); });
     el.append(' ', b);
   }
+  const ms = kind === 'error' ? TOAST_MS.error : undo ? TOAST_MS.undo : TOAST_MS.plain;
+  let timer = 0; let held = 0;
+  const leave = () => { if (b && document.activeElement === b) document.activeElement.blur(); el.remove(); };
+  const start = (t) => { clearTimeout(timer); timer = setTimeout(leave, t); };
+  const hold = () => { held += 1; clearTimeout(timer); };
+  const release = () => { held = Math.max(0, held - 1); if (!held) start(Math.min(ms, 4000)); };   // a little longer once it is let go
+  el.addEventListener('focusin', hold); el.addEventListener('focusout', release);
+  // A mouse that was already resting where the message comes up is not reading it: only one that moves on it holds it. Otherwise
+  // the message would stay, and cover the button just pressed, until the mouse moves away.
+  const rest = lastPoint; let over = false;
+  const on = (e) => { if (!over && (e.clientX !== rest.x || e.clientY !== rest.y)) { over = true; hold(); } };
+  const off = () => { if (over) { over = false; release(); } };
+  el.addEventListener('pointerenter', on); el.addEventListener('pointermove', on); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off);
   zone.append(el);
-  setTimeout(() => el.remove(), kind === 'error' ? 15000 : undo ? 7000 : 3500);
+  start(ms);
 }
+let toastCount = 0;
+let lastPoint = { x: -1, y: -1 };   // where the mouse or finger was last
+for (const t of ['pointerdown', 'pointermove']) document.addEventListener(t, (e) => { lastPoint = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
 
 const me = () => state.person;
 const other = () => state.people.find((p) => p.id !== me().id) || { id: '', name: 'Hussain' };
@@ -229,9 +257,12 @@ function currentWait(now = Date.now()) {
   const refusedLeft = r.refusedWait ? Math.max(0, Math.ceil(r.refusedWait - (now - r.refusedAt) / 1000)) : 0;
   return waitSeconds(state.presses, now, refusedLeft);
 }
+// What is known about my newest press, when it came too soon: only for the press it was read for.
+const soonOf = (p) => (state.run.soon?.fire_id === p.fire_id ? state.run.soon : null);
 function threadsView(r, tabs) {
   const p = latest(state.presses);
-  const d = describe(p, timeOf);
+  const typed = document.getElementById('run-text')?.value ?? state.run.text;
+  const d = describe(p, timeOf, Date.now(), { ...(p && soonOf(p)), wait: currentWait(), kept: !!typed.trim(), cards: state.cards });
   return {
     tab: r.tab || me().space, tabs, me: me(), other: other(), cards: state.cards, showDone: !!r.showDone,
     press: d && { ...d, url: p.session_url && /^https:\/\/claude\.ai\/code\//.test(p.session_url) ? p.session_url : '' },
@@ -258,6 +289,7 @@ function shell() {
     </section>` : '';
   document.getElementById('app').innerHTML = `
     <div class="shell" id="shell">
+      <div class="toasts" id="toasts" aria-live="polite"></div>
       <div class="frame">
         <div class="frame-inner">
           <button class="status-line" id="status-line" type="button" hidden></button>
@@ -273,7 +305,6 @@ function shell() {
       </div>
       <nav class="tabbar" aria-label="Main">${tabs}</nav>
       <div id="sheet-zone"></div>
-      <div class="toasts" id="toasts" aria-live="polite"></div>
     </div>`;
 }
 
@@ -301,7 +332,7 @@ function renderRoute() {
       return {
         html: renderTask({
           item: it, today, working: t.working || '', error: t.error || '',
-          drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf,
+          drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf, reads: state.chats.data?.channels || null,
             open: isOpen(it) }),
           deciding: needsMe(state.drafts, it.id, me().id),
           doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
@@ -325,7 +356,7 @@ function renderRoute() {
         handed: views.handed().length,
         purchases: views.purchases().length,
       };
-      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON }) };
+      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, channels: SAMPLE || !!state.chats.data }) };
     }
     case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking }) };
     case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking }) };
@@ -335,6 +366,7 @@ function renderRoute() {
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
     case 'system': return { html: renderSystem({ sys: state.sys }) };
+    case 'channels': return { html: renderChannels(state.chats) };
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
       ? renderTelegram({ person: other(), other: me(), tg: state.tg })
       : renderTelegram({ person: me(), other: other(), tg: state.tg }) };
@@ -348,7 +380,7 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready())), now: new Date(),
+        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready())), now: new Date(),
       });
     }
   }
@@ -393,7 +425,75 @@ function keepThreadInputs() {
   for (const t of document.querySelectorAll('[data-draft-feedback]')) { const u = state.dr[t.dataset.draftFeedback]; if (u) u.feedback = t.value; }
 }
 
+// ---- Keeping the place (VoiceOver, a keyboard) ----
+// Every change draws the screen again, so the control someone was on is a new element afterwards and the
+// focus, and with it VoiceOver's place, is lost. After each draw: the focus goes back to the same control
+// (by its id); if that is gone, to the heading of the part it was in; and when a screen opens, to that
+// screen's heading, or back to the control that opened it when stepping back. Never while typing, never
+// with a scroll, and with nothing to see: a heading shows no focus ring.
+const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+const place = { id: '', at: 0, key: null, depth: 0, openers: new Map(), mine: null };
+const PLACE_MS = 20000;   // a press counts for the redraws that follow it (a slow save), not for ones much later
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('button, a[href], [role="button"], [role="checkbox"], summary');
+  if (b?.id) { place.id = b.id; place.at = Date.now(); }
+}, true);
+document.addEventListener('focusin', (e) => {
+  if (e.target === place.mine) return;
+  if (e.target.id && !e.target.matches(TYPING)) { place.id = e.target.id; place.at = Date.now(); } else place.id = '';
+});
+const placeKey = () => JSON.stringify([state.screen, state.tab, state.route.name, state.route.id ?? null, state.route.area ?? null, state.route.view ?? null]);
+const partOf = (el) => el?.closest?.('[role="dialog"], #pane-detail, #pane-list, #screen')?.id || 'screen';
+function focusQuietly(el) {
+  if (!el) return false;
+  place.mine = el;
+  el.focus({ preventScroll: true });
+  place.mine = null;
+  return document.activeElement === el;
+}
+function focusHeading(partId) {
+  for (const box of [document.getElementById(partId), document.getElementById('screen')]) {
+    const h = box && [...box.querySelectorAll('h1, h2')].find((x) => x.getClientRects().length);
+    if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); return focusQuietly(h); }
+  }
+  return false;
+}
 function render() {
+  const before = document.activeElement;
+  const wasTyping = Boolean(before?.matches?.(TYPING));
+  const typedId = wasTyping ? before.id : '';
+  const held = place.id && (before?.id === place.id || Date.now() - place.at < PLACE_MS) ? place.id : '';
+  const part = held ? partOf(document.getElementById(held)) : 'screen';
+  const lastKey = place.key; const lastDepth = place.depth;
+  drawScreen();
+  const key = placeKey();
+  place.key = key; place.depth = state.stack.length;
+  if (lastKey === null) return;                                              // the first draw: leave the focus alone
+  const now = document.activeElement;
+  if (now?.matches?.(TYPING)) return;                                        // someone is typing
+  if (wasTyping && typedId && document.getElementById(typedId)) return;      // their box was drawn again: not ours to touch
+  const dialog = document.querySelector('[role="dialog"]');
+  if (key !== lastKey) {
+    // A screen opened or closed.
+    if (held && place.depth > lastDepth) place.openers.set(lastKey, held);
+    place.id = '';
+    if (dialog) return;
+    const opener = place.depth < lastDepth || !place.depth ? place.openers.get(key) : '';
+    place.openers.delete(key);
+    if (opener && focusQuietly(document.getElementById(opener))) { place.id = opener; place.at = Date.now(); return; }
+    focusHeading(document.getElementById('pane-detail') && state.stack.length ? 'pane-detail' : 'screen');
+    return;
+  }
+  if (!held) return;
+  if (now && now !== document.body && now.id === held) return;               // still there and still focused
+  if (now && now !== document.body && now.isConnected && now !== before) return;   // the drawing chose a place itself
+  const same = document.getElementById(held);
+  if (dialog) { if (same && dialog.contains(same)) focusQuietly(same); return; }
+  if (focusQuietly(same)) return;
+  focusHeading(part);
+}
+
+function drawScreen() {
   keepThreadInputs();
   const screen = document.getElementById('screen');
   const shellEl = document.getElementById('shell');
@@ -450,6 +550,7 @@ function currentLook() {
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
   if (r.name === 'system') return state.sys.health?.problems.length ? 'system' : 'system-ok';
+  if (r.name === 'channels') return state.chatsLook;
   if (r.name === 'telegram') {
     const mine = state.tg.links.find((l) => l.person === me().space);
     if (state.tg.paused) return state.tg.as === 'hussain' ? 'telegram-resume' : 'telegram-paused';
@@ -531,13 +632,15 @@ function loadSample() {
   state.items = sampleItems(state.today).map((i) => (i.closed_at === 'today' ? { ...i, closed_at: new Date().toISOString() } : i));
   state.cards = sampleCards();
   state.presses = samplePresses('threads');
-  state.run = { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 };
+  state.run = { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null };
   state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
   state.threadsLook = 'threads';
   state.tg = sampleTg('telegram');
   state.draftLook = '';
   state.dr = {};
   setDrafts([]);
+  state.chats = sampleChannels('channels');
+  state.chatsLook = 'channels';
   state.s6look = '';
   resetStage6(sampleStage6('', state.today));
   resetTime(sampleStage6('', state.today));
@@ -574,6 +677,7 @@ function applySampleLook(look) {
     purchase: ['today', [{ name: 'today' }, { name: 'task', id: 's1' }], { name: 'purchase', id: 's1' }],
     system: ['more', [{ name: 'more' }], { name: 'system' }],
     'system-ok': ['more', [{ name: 'more' }], { name: 'system' }],
+    ...Object.fromEntries(CHANNEL_LOOKS.map((l) => [l.id, ['more', [{ name: 'more' }], { name: 'channels' }]])),
     telegram: ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-code': ['more', [{ name: 'more' }], { name: 'telegram' }],
     'telegram-linked': ['more', [{ name: 'more' }], { name: 'telegram' }],
@@ -608,6 +712,7 @@ function applySampleLook(look) {
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
     if (route.name === 'telegram-areas') { state.s6look = look; resetQuestions(sampleQuestions(look)); openQuestions(questionsCtx); }
+    if (route.name === 'channels') { state.chats = sampleChannels(look); state.chatsLook = look; }
     if (route.name === 'system') state.sys = { ...newSys(), health: sampleHealth(look === 'system'), phone: { is: look === 'system' ? 'off' : 'on', working: false, error: '', note: '' } };
   } else {
     state.tab = 'today';
@@ -631,7 +736,7 @@ let edits = 0;                  // changes saved from this page; a read that ove
 
 // Nothing one parent typed or picked is shown to the other.
 function forgetTyped() {
-  Object.assign(state, { add: null, dr: {}, task: null, run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+  Object.assign(state, { add: null, dr: {}, task: null, run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckText: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false } });
   resetStage6(); resetQuestions(); resetTime(); newIds.clear(); unclear.clear(); state.listWorking = '';
 }
@@ -658,11 +763,12 @@ async function loadAll({ quiet = false } = {}) {
     }
     else if (!signedInAs) phoneState(api).catch(() => {});   // a page just opened: a notice number that is not this parent's stops here
     signedInAs = session.user.id;
-    const [person, people, areas, items, cards, backup, out, pause, health, drafts] = await Promise.all([
+    const [person, people, areas, items, cards, backup, out, pause, health, drafts, chats] = await Promise.all([
       api.me(session), api.loadPeople(), api.loadAreas(), api.loadItems(), api.loadThreads().catch((e) => { notSure(e); return quiet ? state.cards : null; }),
       api.loadBackupHealth().catch(() => null), api.loadOutboxProblems().catch(() => null),
       api.loadTelegramPause().catch(() => null), api.loadSystemHealth().catch((e) => { notSure(e); return null; }),
       api.loadDrafts().catch((e) => { notSure(e); return state.drafts; }),
+      api.loadChannels().catch((e) => { notSure(e); return null; }),
     ]);
     const today = api.householdToday();
     const [presses, batch] = await Promise.all([
@@ -680,6 +786,7 @@ async function loadAll({ quiet = false } = {}) {
     if (out) state.tg.out = out;
     if (pause) Object.assign(state.tg, pause);
     if (health || !quiet) state.sys.health = health;   // a quiet read that failed keeps what was known (each check says when)
+    if (!state.chats.working) state.chats.data = chats || (quiet ? state.chats.data : null);
     Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
     keepThreadInputs();
     setDrafts(drafts);
@@ -782,6 +889,7 @@ async function doSignOut() {
 function wipe() {
   newIds.clear(); document.getElementById('toasts')?.replaceChildren();
   loadNo += 1;
+  place.id = ''; place.at = 0; place.key = null; place.depth = 0; place.openers.clear();   // the kept place is this parent's: the next one starts with none
   resetStage6(); resetQuestions(); resetSettings();
   resetTime();
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
@@ -789,8 +897,8 @@ function wipe() {
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
-    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), loadedAt: 0,
-    run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0 },
+    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), loadedAt: 0,
+    run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
   });
@@ -892,8 +1000,9 @@ function readAgain(before, draftsRead, cardsRead) {
   }
 }
 function saysWaiting(n) {
-  document.getElementById('toast-wait')?.remove();
-  if (!n || state.screen !== 'app') return;
+  const said = document.getElementById('toast-wait');
+  if (!n || state.screen !== 'app') { said?.remove(); return; }
+  if (said) return;   // it stands there already: a second slow save does not have it read out again
   const el = document.createElement('div');
   el.id = 'toast-wait'; el.className = 'toast toast-ok'; el.setAttribute('role', 'status'); el.textContent = 'Still waiting for an answer.';
   document.getElementById('toasts').append(el);
@@ -1189,11 +1298,16 @@ async function doPress() {
       r.text = '';
       const box = document.getElementById('run-text');
       if (box) box.value = '';
-      toast('Started. Your run will write its card on your thread.');
+      toast('Started. When it is done, its card is in your thread below.');
     } else if (out.outcome === 'refused') {
       r.refusedWait = out.wait_seconds || 0;
       r.refusedAt = Date.now();
-      toast(out.reason || 'The press was refused.', 'error');
+      const p = latest(state.presses);
+      if (r.refusedWait && p?.fire_id === out.fire_id && tooSoon(p)) {   // only early, nothing wrong: said once, calmly, under the button
+        const soon = r.soon = { fire_id: p.fire_id, starter: null };
+        api.loadStarter(p).then((starter) => { soon.starter = starter; refreshRunPanel(); }).catch(() => {});   // the button does not wait for it
+      } else if (r.refusedWait) toast(`Claude was started less than a minute ago.${text ? ' Your words are still in the box.' : ''}`);
+      else toast(out.reason || 'The press was refused.', 'error');
     } else {
       toast(out.reason || 'The run could not be started.', 'error');
     }
@@ -1219,10 +1333,10 @@ const LOOK_AGAIN_MS = 60000;    // after a lost connection: longer than the serv
 function setDrafts(rows) {
   const showing = state.route.name === 'task' ? state.route.id : '';
   const name = (id) => state.people.find((p) => p.id === id)?.name || '';
-  state.drafts = (rows || []).map((d) => ({ ...d, sender_name: d.sender_name || name(d.sends_as) }));
+  state.drafts = (rows || []).map((d) => ({ ...d, sender_name: d.sender_name || name(d.sends_as), words_by_name: d.words_by_name || name(d.words_by) }));
   const dr = {};
   for (const d of state.drafts) {
-    dr[d.id] = uiFor(state.dr[d.id], d, { showing: d.item_id === showing });
+    dr[d.id] = uiFor(state.dr[d.id], d, { showing: d.item_id === showing, mine: d.sends_as === me()?.id });
     if (dr[d.id].holdUntil > Date.now()) setTimeout(render, HOLD_MS + 50);
   }
   state.dr = dr;
@@ -1235,7 +1349,7 @@ function lookAgain(ms) { clearTimeout(againTimer); againTimer = setTimeout(async
   if (!me() || SAMPLE) return;
   if (!await rereadDrafts() && lostOnes().length) lookAgain(LOOK_AGAIN_MS);   // still offline: again later, or when the connection returns
 }, ms); }
-const lostOnes = () => Object.values(state.dr).filter((u) => u.error === LOST && !u.working);
+const lostOnes = () => Object.values(state.dr).filter((u) => (u.error === LOST || u.lostWords) && !u.working);
 // The open screen's own read did not come through: again, when the connection is back and once a minute until it does.
 function rereadScreen() {
   if (SAMPLE || !api || state.screen !== 'app') return;
@@ -1274,8 +1388,7 @@ async function rereadDrafts() {
   return rows;
 }
 
-const DRAFT_SAID = { unapprove: 'Your approval is taken back. Nothing is sent.', redraft: 'Asked. A new draft comes with your next run.',
-  drop: 'Nothing will be sent.', 'was-sent': 'Noted: it was sent.', 'not-sent': 'Noted: it was not sent. Approve it again to try once more.' };
+const SAVED_WORDS = (d) => `Saved. Nothing is sent until ${d.sender_name} has read and approved your words.`;
 
 async function draftTap(id, what) {
   const d = state.drafts.find((x) => x.id === id);
@@ -1284,7 +1397,14 @@ async function draftTap(id, what) {
   if (!d || !u || u.working) return;
   keepThreadInputs();
   u.error = '';
+  if (what === 'copy') {
+    navigator.clipboard?.writeText(d.chosen_text).then(() => toast('Copied.'), () => toast('That could not be copied.', 'error'));
+    return;
+  }
   if (what === 'edit') { u.editing = true; u.before = u.text; render(); document.querySelector(`[data-draft-text="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (what === 'reword') { Object.assign(u, { rewording: true, editing: true, before: u.text }); render(); document.querySelector(`[data-draft-text="${CSS.escape(id)}"]`)?.focus(); return; }
+  if (what === 'reword-stop' || (what === 'reword-save' && u.text === u.before && u.pick >= 0)) { delete state.dr[id]; setDrafts(state.drafts); render(); return; }
+  if (what === 'reword-save') u.error = textError(u.text, MAX_TEXT, 'Say what the email should say.');
   if (what === 'approve') {
     if (u.holdUntil > Date.now()) return;
     u.error = textError(u.text, MAX_TEXT, 'There are no words to approve.');
@@ -1292,14 +1412,14 @@ async function draftTap(id, what) {
   if (what === 'redraft') u.error = textError(u.feedback, MAX_FEEDBACK, 'Say what to change.');
   if (u.error) { render(); return; }
   if (stillUnclear(id, what)) return;
-  const text = what === 'approve' ? u.text : u.feedback.trim();
+  const text = ['approve', 'reword-save'].includes(what) ? u.text : u.feedback.trim();
   let out = { state: d.channel === 'email' ? 'sent' : 'approved' };
   u.working = what;
   render();
   try {
     if (SAMPLE) await new Promise((res) => setTimeout(res, 300));
     else if (what === 'approve' || what === 'send-now') out = await api.sendDraft(d, what === 'approve' ? text : undefined);
-    else await api.draftDo(what, d, text);
+    else out = await api.draftDo(what, d, text, Math.max(u.pick, 0) + 1) || {};
     if (me()?.id !== who) return;   // signed out meanwhile
     edits += 1; unclear.delete(id);
     delete state.dr[id];   // the version moved on by her own hand, not under it
@@ -1309,24 +1429,41 @@ async function draftTap(id, what) {
     const now = new Date().toISOString();
     const sent = { state: { 'waiting to go': 'approved', 'not sent': 'waiting', refused: d.state }[out.state] || out.state, sent_at: now, claimed_at: now, approved_at: now };
     const change = { approve: { ...sent, chosen_text: text }, 'send-now': sent, unapprove: { state: 'waiting', approved_at: null },
-      redraft: { state: 'redraft asked', feedback: text, feedback_at: now }, 'was-sent': { state: 'sent', sent_at: now },
-      'not-sent': { state: 'waiting', claimed_at: null, approved_at: null } }[what];
+      redraft: { state: 'redraft asked', feedback: text, feedback_at: now }, went: { state: 'sent', sent_at: now },
+      'not-gone': { state: 'waiting', approved_at: null, approval_ran_out: false, send_note: null },
+      'as-text': { channel: 'text', version: d.version + 1, state: 'waiting', approved_at: null }, 'was-sent': { state: 'sent', sent_at: now },
+      'not-sent': { state: 'waiting', claimed_at: null, approved_at: null },
+      'reword-save': { state: 'waiting', approved_at: null, chosen_text: text, version: d.version + 1, words_by: who, words_before: d.chosen_text || d.approaches[Math.max(u.pick, 0)], words_at: now } }[what];
     setDrafts(rows || (what === 'drop' ? state.drafts.filter((x) => x.id !== id) : state.drafts.map((x) => (x.id === id ? { ...x, ...change } : x))));
-    if (what === 'approve' || what === 'send-now') {
+    const rewrite = what === 'approve' || what === 'send-now' ? rewriteFor(out) : '';
+    if (rewrite) await askRewrite(d, rewrite);
+    else if (what === 'approve' || what === 'send-now') {
       if (out.state === 'sent') toast('Sent, in these exact words.');
-      else if (out.state === 'approved') toast('Approved. Now send it yourself.');
+      else if (out.state === 'approved') {
+        const app = phoneApp(d.channel);
+        toast(app ? `Approved. Press Send in ${app}.` : 'Approved. Now send it yourself.');
+        if (app && !SAMPLE) openOnPhone({ ...d, chosen_text: text });
+      }
       else {
         const said = { 'waiting to go': `Approved, but not sent yet. ${out.reason || ''}`, 'not sent': `Not sent. ${out.reason || ''}${/new draft|Google setup/.test(out.reason || '') ? '' : ' Approve it again to try once more.'}`,
           'maybe sent': 'It may have been sent. Look in your sent mail.', refused: out.reason || '' }[out.state] || 'Look below for where it stands.';
         if (state.dr[id]) state.dr[id].error = said.trim();
         toast(said.trim(), 'error');
       }
-    } else toast(DRAFT_SAID[what]);
+    } else toast(what === 'reword-save' ? SAVED_WORDS(d) : draftSaid(what, d));
     if (what === 'redraft') pressRedraft(d.item_id);
   } catch (err) {
     if (me()?.id !== who) return;
     noAnswerFor(id, what, err);
     let msg = api ? api.draftError(err) : 'That was not saved. Try again.';
+    // Words for the other parent's email: they may have been saved all the same. The list says so, now or when it can be read again.
+    if (!SAMPLE && what === 'reword-save') {
+      Object.assign(u, { working: '', lostWords: !err?.code });
+      await rereadDrafts();
+      if (me()?.id !== who) return;
+      if (state.drafts.find((x) => x.id === id)?.chosen_text === text) { edits += 1; unclear.delete(id); toast(SAVED_WORDS(d)); render(); return; }
+      if (u.lostWords) lookAgain(LOOK_AGAIN_MS);
+    }
     // Trouble while sending: it may have gone through all the same. Show where it stands; her words stay if that can't be read.
     if (!SAMPLE && (what === 'approve' || what === 'send-now') && !(err.answered && err.status === 400)) {
       const rows = await api.loadDrafts().catch(() => null);
@@ -1344,14 +1481,29 @@ async function draftTap(id, what) {
       }
     }
     if (!state.dr[id]) await rereadDrafts();
+    // The connection dropped: it may be saved all the same. Looked up now, or when the connection is back, so the screen does not go on asking what was answered.
+    if (!SAMPLE && what !== 'approve' && what !== 'send-now' && !err.answered && !err.code && !api.noAnswer(err)) { unclear.set(id, { what }); lookAgainNow(); }
     // The draft changed under this tap: the database refuses the old version, so nothing went. Say that it changed, or new words read as the parent's own.
     const now = state.drafts.find((x) => x.id === id);
     if (what === 'approve' && now && now.version !== d.version && now.state === 'waiting' && now.chosen_text !== text) msg = 'This draft changed while you approved it, so nothing was sent. Read it again before you approve.';
     if (state.dr[id]) Object.assign(state.dr[id], { working: '', error: msg, lostAt: msg === LOST ? Date.now() : 0 });
     toast(msg, 'error');
-    if (api && /changed since|already sent|already taken|already dropped/.test(msg)) await rereadDrafts();
+    if (api && /changed since|approved again since|already sent|already taken|already dropped/.test(msg)) await rereadDrafts();
   }
   render();
+}
+
+// The words themselves were refused: ask Claude for new ones at once. If that can't be saved, the parent can still ask.
+async function askRewrite(d, why) {
+  try {
+    await api.draftDo('redraft', d, why);
+    toast('It could not go as written. Claude is writing it again.', 'error');
+    await rereadDrafts();
+    pressRedraft(d.item_id);
+  } catch {
+    if (state.dr[d.id]) state.dr[d.id].error = 'It could not go as written. Ask for a new draft below.';
+    toast('It was not sent. Ask for a new draft.', 'error');
+  }
 }
 
 // An approval is for now: what got stuck is tried again as soon as the app opens. The server sends each at most once.
@@ -1374,7 +1526,8 @@ async function pressRedraft(itemId) {
   if (SAMPLE) { toast('In the real app this starts your run.'); return; }
   try {
     const out = await api.pressNow(NEW_DRAFT_BUTTON, null, itemId);
-    if (out.outcome !== 'started') toast(`${out.reason || 'The run could not be started.'} The new draft comes with your next batch.`, 'error');
+    if (out.wait_seconds) toast('Claude was started less than a minute ago. The new draft comes with your next batch.');
+    else if (out.outcome !== 'started') toast(`${out.reason || 'The run could not be started.'} The new draft comes with your next batch.`, 'error');
   } catch (err) {
     if (me()) toast(api.pressError(err), 'error');
   }
@@ -1537,6 +1690,7 @@ function onClick(e) {
     return;
   }
 
+  if (channelsTap(state.chats, b, channelTools(state.chats))) return;
   if (d.time) { clickTime(d, stage6Ctx); return; }
   if (d.set) { clickSettings(d, settingsCtx); return; }
   if (d.q) { clickQuestions(d, questionsCtx); return; }
@@ -1560,7 +1714,7 @@ function onClick(e) {
   if (d.tgAgain) { tgAgain(Number(d.tgAgain)); return; }
   if (d.draftPick !== undefined) {
     const u = state.dr[d.draft]; const row = state.drafts.find((x) => x.id === d.draft);
-    if (u && row) { keepThreadInputs(); Object.assign(u, { pick: Number(d.draftPick), text: row.approaches[Number(d.draftPick)], editing: false, error: '' }); }
+    if (u && row) { keepThreadInputs(); Object.assign(u, { pick: Number(d.draftPick), text: optionsOf(row)[Number(d.draftPick)], editing: false, error: '' }); }
     render();
     return;
   }
@@ -1592,7 +1746,7 @@ function onClick(e) {
     case 'tg-resume': tgResume(); return;
     case 'status-line':
       if (staleLine()) { loadAll({ quiet: true }); return; }
-      if (!SAMPLE && draftLine(state.drafts, me().id)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0]).item_id }); return; }
+      if (!SAMPLE && draftLine(state.drafts, me().id, state.items, state.today)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0] || toSendByHand(state.drafts, me().id, state.items, state.today)[0]).item_id }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
       if (!statusLine(state.sys.health ? '' : backupLine(state.backup), state.batch) && ready().length) { goFromToday({ name: 'task', id: ready()[0].item_id }); return; }
@@ -1685,6 +1839,14 @@ async function systemCheck() {
   }
   sys.working = false;
   if (state.route.name === 'system') render();
+}
+
+// ---------- WhatsApp and texts (under More) ----------
+
+// An answer that comes after signing out, or on another screen, draws nothing.
+function channelTools(c) {
+  return { api: SAMPLE ? sampleApi(c) : api, say: (words) => { if (state.chats === c) toast(words); },   // not to the other parent, signed in meanwhile
+    draw: () => { if (state.chats === c && state.route.name === 'channels') render(); } };
 }
 
 // ---------- Telegram (under More) ----------
@@ -1828,6 +1990,7 @@ window.addEventListener('online', onOnline);
 document.addEventListener('click', onClick);
 attachSwipe(document, { selector: '#today-cards .card', onChoice: swipeToday, can: (id, choice) => { const it = item(id); return Boolean(it) && it.state !== 'done' && !state.listWorking && (choice === 'done' || !IN_LATER(it, state.today)); } });
 document.addEventListener('submit', onSubmit);
+document.addEventListener('input', (e) => channelsInput(state.chats, e.target, channelTools(state.chats).draw));
 document.addEventListener('keydown', onKey);
 document.addEventListener('visibilitychange', onVisible);
 // Keep the reader's place when the room changes (the Duo opened or closed, a window resized): remember the

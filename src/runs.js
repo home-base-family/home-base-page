@@ -14,6 +14,7 @@ export function plainWait(text) {
 }
 
 export const POLL_MS = 5000;                 // re-read every 5 seconds while a press is live
+export const NEW_DRAFT_PRESS = 'New draft';    // the press the page makes by itself after a change is asked for in a draft
 export const GIVE_UP_MS = 25 * 60 * 1000;    // then "didn't finish" (the database says failed at 20)
 export const LOCK_MS = 60 * 1000;            // the one-minute lock (fire_begin's rule)
 export const BUTTON = 'Do it now';           // the press's button name in fire_log
@@ -45,8 +46,26 @@ export function runsToday(presses, today, dateOf) {
   return (presses || []).filter((p) => p.outcome === 'started' && dateOf(p.pressed_at) === today).length;
 }
 
-// What the page shows for a press: a tag and one plain line.
-export function describe(p, timeOf, now = Date.now()) {
+// A press refused only because this parent's Claude was started less than a minute before it (fire_begin's rule): nothing
+// is wrong, it is only early. `starter` is that earlier start as the page read it, or null when it could not be read.
+export const tooSoon = (p) => !!p && p.shown_status === 'refused' && /^Started less than a minute ago/.test(p.shown_reason || '');
+export function startedBy(starter) {
+  const did = starter?.outcome === 'failed' ? 'tried to start' : 'started';
+  if (starter?.button === 'telegram') return `Your Telegram message ${did} Claude less than a minute before.`;
+  if (starter?.button === NEW_DRAFT_PRESS) return `The change you asked for in a draft ${did} Claude less than a minute before.`;
+  if (starter?.button === BUTTON) return 'You had already pressed this less than a minute before.';
+  return 'Claude had been started less than a minute before.';
+}
+
+// Where a finished press left its card, only when the page has that card.
+export function cardPlace(p, cards) {
+  const c = p?.run_id && (cards || []).find((x) => x.run_id === p.run_id);
+  return !c ? '' : c.state === 'done' ? ' Its card is in your thread below: tap “Show done”.' : ' Its card is in your thread below.';
+}
+
+// What the page shows for a press: a tag and one plain line. `soon` is for a press that came too soon: who started
+// Claude, whether the minute still runs (the button counts it down), and whether there are words in the box.
+export function describe(p, timeOf, now = Date.now(), { starter = null, wait = 0, kept = false, cards = null } = {}) {
   if (!p) return null;
   const at = (iso) => (iso ? timeOf(iso) : '');
   if (LIVE.has(p.shown_status) && !isLive(p, now)) {
@@ -62,8 +81,13 @@ export function describe(p, timeOf, now = Date.now()) {
       return { key: 'running', tag: 'Running', cls: 'tag-sand', line: `Running since ${at(p.run_started_at || p.pressed_at)}.` };
     case 'done':
       return { key: 'done', tag: 'Done', cls: 'tag-done',
-        line: `Done at ${at(p.run_finished_at || p.pressed_at)}.${p.run_summary ? ` ${p.run_summary}` : ''}` };
+        line: `Done at ${at(p.run_finished_at || p.pressed_at)}.${p.run_summary ? ` ${p.run_summary}` : ''}${cardPlace(p, cards)}` };
     case 'refused':
+      if (tooSoon(p)) {
+        const own = p.button === NEW_DRAFT_PRESS ? 'The new draft comes with your next batch.'
+          : `${kept ? 'Your words are still in the box. ' : ''}${wait > 0 ? 'Press again when the button is ready.' : 'You can press again now.'}`;
+        return { key: 'soon', tag: 'Not yet', cls: 'tag-sand', line: `${startedBy(starter)} It can be started once a minute. ${own}` };
+      }
       return { key: 'refused', tag: 'Not started', cls: 'tag-sand', line: plainWait(p.shown_reason) || 'The press was refused.' };
     default:
       return { key: 'failed', tag: 'Failed', cls: 'tag-overdue', line: plainWait(p.shown_reason) || 'The run failed and gave no reason.' };

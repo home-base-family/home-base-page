@@ -17,7 +17,7 @@ function row({ id, iconName, label, count = null, go }) {
     </button></div>`;
 }
 
-export function renderMore({ person, other, counts, system = false, settings = false }) {
+export function renderMore({ person, other, counts, system = false, settings = false, channels = false }) {
   return `${header({ id: 'more', title: 'More' })}
     <div class="menu-group">
       ${row({ id: 'calls', iconName: 'calls', label: 'Calls', count: counts.calls, go: 'calls' })}
@@ -38,6 +38,7 @@ export function renderMore({ person, other, counts, system = false, settings = f
     <div class="menu-group">
       ${system ? row({ id: 'system', iconName: 'home', label: 'System', go: 'system' }) : ''}
       ${settings ? row({ id: 'settings', iconName: 'settings', label: 'Settings', go: 'settings' }) : ''}
+      ${channels ? row({ id: 'channels', iconName: 'calls', label: 'WhatsApp and texts', go: 'channels' }) : ''}
       ${row({ id: 'telegram', iconName: 'threads', label: 'Telegram', go: 'telegram' })}
       <div class="menu-item"><div class="menu-row is-static" id="more-signed-in"><span class="menu-icon">${icon('people', { size: 24 })}</span>
         <span class="menu-label">Signed in as ${esc(person.name)}</span></div></div>

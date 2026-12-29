@@ -3,6 +3,7 @@
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON } from './config.js';
 import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
+import { withSaidLate } from './phone-send.js';
 
 // One page, one parent. Everything started on this page (a save tried again, a timer, an Undo, an approval, a press, the
 // garden) belongs to the parent it was opened for. The library sends each call with whoever is signed in at that moment, so
@@ -28,7 +29,7 @@ const send = (url, init) => patient(url, init);   // the last step of every call
 export const SAVE_WAIT_MS = 10000, SAVE_GIVE_UP_MS = 45000;
 let waiting = 0; let onWaiting = () => {}; let onGaveUp = () => {};
 export function whileSaving(says, gaveUp) { onWaiting = says; onGaveUp = gaveUp; }
-const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|garden_page|time_month|phones_mine|settings_mine)$/;
+const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|garden_page|time_month|phones_mine|settings_mine|message_settings)$/;
 async function patient(url, init = {}) {
   const path = String(url).split('?')[0];
   if (!path.includes('/rest/v1/') || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(init.method) || ONLY_READS.test(path)) return fetch(url, init);
@@ -139,7 +140,7 @@ export async function me(session) {
 
 // The fields the page shows for an item. Owner and closer are people rows.
 const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
-  + 'for_whom, owner_id, created_by, closed_at, updated_at, '
+  + 'for_whom, owner_id, created_by, created_at, source, closed_at, updated_at, '
   + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
   + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
 const flat = (i) => ({
@@ -285,6 +286,16 @@ export async function loadPresses(space) {
   return data;
 }
 
+// The start that made a press too soon: this parent's newest one before it, Telegram's included (fire_begin counts them all).
+export async function loadStarter(press) {
+  const { data, error } = await db.from('presses_shown').select('fire_id, button, outcome')
+    .eq('person', press.person).lt('fire_id', press.fire_id).in('outcome', ['requested', 'started', 'failed'])
+    .gte('pressed_at', new Date(Date.parse(press.pressed_at) - 61000).toISOString())
+    .order('fire_id', { ascending: false }).limit(1);
+  if (error) throw error;
+  return data[0] || null;
+}
+
 // Press "Do it now": the fire function checks the sign-in, the one-minute lock and
 // the typed text, then starts my own task. supabase-js sends the sign-in itself.
 // Its answer: { outcome: started | refused | failed, fire_id, reason, wait_seconds, runs_today }.
@@ -354,7 +365,7 @@ export async function postCard(thread, body, space, id) {
 // or null when none was saved. items: [{item_id, line}] in the order shown; notices: [{kind, text}].
 export async function loadBatch(space, today) {
   const { data, error } = await db.from('batches')
-    .select('batch_date, slot, built_at, items, notices')
+    .select('batch_date, slot, built_at, items, notices, run:runs!run_id(started_at)')
     .eq('person', space).eq('batch_date', today)
     .order('slot', { ascending: true }).limit(1);   // by name: evening, midday, morning, so the latest slot first
   if (error) throw error;
@@ -365,7 +376,7 @@ export async function loadBatch(space, today) {
 
 // Every live draft, and those sent in the last 14 days (as Claude is told, and so a second email to the same address is noticed; drafts_shown works out where each stands).
 const DRAFT_FIELDS = 'id, item_id, channel, recipient_label, send_to, subject, approaches, chosen_text, version, sends_as, '
-  + 'approved_at, feedback, feedback_at, claimed_at, sent_at, send_note, state, approval_ran_out, new_address, edited_at, created_at';
+  + 'approved_at, feedback, feedback_at, claimed_at, sent_at, send_note, state, approval_ran_out, new_address, edited_at, created_at, words_by, words_before, words_at';
 const DRAFT_PAGE = 500;   // the database gives at most 1,000 rows in one answer
 export async function loadDrafts() {
   const byId = new Map();
@@ -377,8 +388,10 @@ export async function loadDrafts() {
     if (await ask(live().is('sent_at', null).order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + DRAFT_PAGE - 1)) < DRAFT_PAGE) break;
   }
   const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-  await ask(live().gte('sent_at', since).order('sent_at', { ascending: false }).limit(200));
-  const data = [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const [, late] = await Promise.all([ask(live().gte('sent_at', since).order('sent_at', { ascending: false }).limit(200)),
+    // Texts and WhatsApp the parent said late were sent. Read apart: if this fails, the drafts themselves still show.
+    db.from('drafts_shown').select(`${DRAFT_FIELDS}, dropped_at`).in('channel', ['text', 'whatsapp']).gte('dropped_at', since).like('send_note', 'The sender says it went out by hand.%').limit(50)]);
+  const data = withSaidLate([...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)), late.error ? [] : late.data);
   if (!DRAFT_CHECKS_ON || !data.length) return data;
   // A look that cannot be read is left out; the drafts themselves still show.
   const looks = await db.from('draft_checks_shown').select('draft_id, version, checked_at, answered, calendar_read, offered, taken').limit(200);
@@ -401,11 +414,15 @@ export async function sendDraft(d, text) {
   }
   throw new Error('Failed to fetch');
 }
-export async function draftDo(what, d, text) {
+export async function draftDo(what, d, text, from = 1) {
   const calls = {
+    'reword-save': ['edit_draft_words', { p_id: d.id, p_version: d.version, p_text: text, p_from: from }],
     unapprove: ['unapprove_draft', { p_id: d.id }],
     redraft: ['ask_redraft', { p_id: d.id, p_feedback: text }],
     drop: ['drop_draft', { p_id: d.id }],
+    went: ['draft_went', { p_id: d.id, p_version: d.version }],          // a text or WhatsApp message, sent from the phone
+    'not-gone': ['draft_not_went', { p_id: d.id, p_version: d.version, p_approved_at: d.approved_at }],   // the parent says it did not go
+    'as-text': ['draft_as_text', { p_id: d.id, p_version: d.version }],
     'was-sent': ['settle_draft', { p_id: d.id, p_was_sent: true }],
     'not-sent': ['settle_draft', { p_id: d.id, p_was_sent: false }],
   };
@@ -437,6 +454,13 @@ export const loadPhones = async () => (await phoneCall('phones_mine')) || [];
 export const addPhone = (p) => phoneCall('phone_add', { p_address: p.address, p_key: p.key, p_auth: p.auth, p_label: p.label });
 export const removePhone = (id) => phoneCall('phone_remove', { p_id: id });
 export const testPhone = () => phoneCall('phone_test');
+
+// WhatsApp and texts (Stage 10): the signed-in parent's own Mac and chats. An older database does not have it: null.
+export const loadChannels = async () => { const d = await phoneCall('message_settings'); return d && d.channels ? d : null; };
+export const macCode = () => phoneCall('mac_helper_code');
+export const removeMac = () => phoneCall('mac_helper_remove');
+export const saveChats = (channel, chats, only, skip) => phoneCall('save_message_chats', { p_channel: channel, p_chats: chats, p_only: only, p_skip: skip });
+export const switchOnChannel = (id) => phoneCall('switch_on_message_channel', { p_test_id: id });
 
 export async function loadBackupHealth() {
   const { data, error } = await db.rpc('backup_health');
