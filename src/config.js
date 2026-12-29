@@ -12,4 +12,6 @@ export const SETTINGS_ON = true;
 export const AREAS_ON = false;
 // How often the phones buzzed, in the weekly review (buzz_count is live).
 export const BUZZ_ON = false;
+// Tasks that repeat: the line on a task's screen. Off until docs/drafts/repeating-tasks/repeats.sql is live (without it no list can be read).
+export const REPEATS_ON = true;
 export const HOUSEHOLD_TZ = 'America/New_York';

@@ -133,11 +133,12 @@ function body(look, lists, chip, hint) {
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>${tip}`;
 }
 
-export function renderToday({ person, lists, look, chip, status, now, hint = false }) {
+export function renderToday({ person, lists, look, chip, status, ready = '', now, hint = false }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
     status,
+    ready,
     html: `
       <header class="greeting" id="today-greeting">
         <div class="medallion">${medallion({ height: 64 })}</div>

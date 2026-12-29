@@ -31,6 +31,8 @@ export function renderMore({ person, other, counts, system = false, settings = f
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">
       ${GARDEN_ON ? row({ id: 'garden', iconName: 'star', label: 'Your garden', go: 'garden' }) : ''}
+      ${counts.closing != null ? row({ id: 'closing', iconName: 'tick', label: 'Did this happen?', count: counts.closing, go: 'closing' }) : ''}
+      ${counts.motion != null ? row({ id: 'motion', iconName: 'threads', label: 'In motion', count: counts.motion, go: 'motion' }) : ''}
       ${row({ id: 'review', iconName: 'tick', label: 'Weekly review', go: 'review' })}
       ${TIME_ON ? row({ id: 'time', iconName: 'today', label: 'Your time', go: 'time' }) : ''}
     </div>
@@ -43,6 +45,8 @@ export function renderMore({ person, other, counts, system = false, settings = f
       <div class="menu-item"><div class="menu-row is-static" id="more-signed-in"><span class="menu-icon">${icon('people', { size: 24 })}</span>
         <span class="menu-label">Signed in as ${esc(person.name)}</span></div></div>
       <div class="menu-item"><button class="menu-row" id="more-signout" type="button">
-        <span class="menu-icon">${icon('signout', { size: 24 })}</span><span class="menu-label">Sign out</span></button></div>
+        <span class="menu-icon">${icon('signout', { size: 24 })}</span><span class="menu-label">Sign out on this device</span></button></div>
+      <div class="menu-item"><button class="menu-row" id="more-signout-all" type="button">
+        <span class="menu-icon">${icon('signout', { size: 24 })}</span><span class="menu-label">Sign out on all my devices</span></button></div>
     </div>`;
 }

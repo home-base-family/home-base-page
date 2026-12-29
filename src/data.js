@@ -1,7 +1,8 @@
 // Talking to the database. The page signs in with an email code and then reads
 // and writes only what the access rules allow a signed-in parent.
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON } from './config.js';
+import { CLOSING_ON, CLOSING_FIELDS } from './closing/link.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON, REPEATS_ON } from './config.js';
 import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
 import { withSaidLate } from './phone-send.js';
 
@@ -42,7 +43,12 @@ async function patient(url, init = {}) {
 }
 export const noAnswer = (err) => /No answer yet/.test(String(err?.message || ''));
 async function guarded(url, init) {
-  if (/\/auth\/v1\//.test(String(url?.url ?? url))) return send(url, init);
+  const to = String(url?.url ?? url);
+  if (/\/auth\/v1\/logout/.test(to)) {   // no answer in 8 seconds: signing out goes on here, it never waits with this parent's page open
+    const stop = new AbortController(); const end = setTimeout(() => stop.abort(), 8000);
+    try { return await send(url, { ...init, signal: stop.signal }); } finally { clearTimeout(end); }
+  }
+  if (/\/auth\/v1\//.test(to)) return send(url, init);
   if (!onlyFor(idIn(init?.headers))) return never;
   try { return await send(url, init); } finally { await (closing ? never : away); }
 }
@@ -141,8 +147,10 @@ export async function me(session) {
 // The fields the page shows for an item. Owner and closer are people rows.
 const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
   + 'for_whom, owner_id, created_by, created_at, source, closed_at, updated_at, '
+  + (CLOSING_ON ? CLOSING_FIELDS.slice(2) + ', ' : '')     // closing well, switched off: closes, asked_on, close_rule, close_note
   + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
-  + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)';
+  + 'area:areas(name), owner:people!owner_id(name), closer:people!closed_by(name)'
+  + (REPEATS_ON ? ', repeat:repeats(id, every, from_on, next_on, owner_id, stopped_at)' : '');
 const flat = (i) => ({
   ...i,
   area: i.area ? i.area.name : '',
@@ -163,6 +171,13 @@ export async function loadItems() {
     .limit(LOAD_LIMIT);
   if (error) throw error;
   return data.reverse().map(flat);
+}
+
+// Closing well (switched off): the messages that were approved and sent, so their tasks can be asked about.
+export async function loadSent() {
+  const { data, error } = await db.from('drafts').select('item_id, sent_at, channel, recipient_label').not('sent_at', 'is', null);
+  if (error) throw error;
+  return data;
 }
 
 // Items by their ids, closed long ago or not: a message that may have been sent still needs its task.
@@ -201,10 +216,12 @@ export async function addItem(row, since = {}) {
   return flat(data);
 }
 
-export async function signOut() {
-  const { error } = await db.auth.signOut();
+// Only this device, so the same parent stays signed in on their phone. all: every device of theirs, for a phone that is lost.
+// The library's own default is every device, so the scope is always named.
+export async function signOut({ all = false } = {}) {
+  const { error } = await db.auth.signOut({ scope: all ? 'global' : 'local' });
   // With no connection the library keeps the sign-in; forget it on this phone anyway.
-  if (error) await db.auth.signOut({ scope: 'local' });
+  if (error && all) { await db.auth.signOut({ scope: 'local' }); throw error; }
 }
 
 // The household date of a moment, YYYY-MM-DD.
@@ -242,6 +259,21 @@ export async function changeItem(id, patch, was, { still = false } = {}) {
   if (error && error.code === 'PGRST116') throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
   if (error) throw error;
   return flat(data);
+}
+
+// Tasks that repeat. every: how often, or null to stop. from: the day to count from (only an Undo gives it).
+// Answers with the repeat as the task's own `repeat` holds it.
+export async function saveRepeat(id, every, from = null) {
+  const { data: d, error } = await (every ? db.rpc('repeat_set', { p_item: id, p_every: every, p_from: from }) : db.rpc('repeat_stop', { p_item: id }));
+  if (error) throw error;
+  return asRepeat(d);
+}
+const asRepeat = (d) => ({ id: d.repeat_id, every: d.every, from_on: d.from, next_on: d.next_on, next_owner: d.next_owner, stopped_at: d.stopped ? new Date().toISOString() : null });
+// Who gets the next ones, for good. to: 'zainab' or 'hussain'.
+export async function giveRepeat(id, to) {
+  const { data: d, error } = await db.rpc('repeat_give', { p_item: id, p_to: to });
+  if (error) throw error;
+  return asRepeat(d);
 }
 
 // The three changes the task screen makes.

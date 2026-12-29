@@ -215,6 +215,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   text-wrap: balance;
 }
 .status-line:active { filter: var(--press-filter); }
+.status-line.is-ready { background: var(--sage); }   /* a message waits for a yes: nothing is wrong */
 /* Anything marked hidden stays hidden, whatever its own display rule says. */
 [hidden] { display: none !important; }
 
@@ -558,6 +559,9 @@ html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset
 .fact:last-child { border-bottom: 0; }
 .fact dt { font-size: var(--fs-xs); color: var(--ink-soft); }
 .fact dd { margin: 0; font-size: var(--fs-md); text-align: right; display: inline-flex; align-items: center; gap: 8px; }
+.fact-btn { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin-right: -6px; padding: 0 0 0 16px; color: var(--ink); font-size: var(--fs-md); text-align: right; }
+.fact-btn svg { flex: none; color: var(--ink-soft); }
+.fact-btn[disabled] { color: var(--ink-soft); }
 .task-notes { margin-top: 16px; }
 .task-notes h2 { margin: 0 0 4px; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-xl); }
 .task-notes p { margin: 0; font-size: var(--fs-md); white-space: pre-wrap; text-wrap: pretty; }

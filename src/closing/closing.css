@@ -1,0 +1,17 @@
+/* Closing well: placement only. Colours, type and the buttons themselves come from styles.css. */
+.cw-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.cw-card { display: block; text-align: left; }
+.cw-open { display: block; width: 100%; text-align: left; }
+.cw-since { margin: 6px 0 0; }
+.cw-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.cw-answers .chip, .cw-answers .btn-text { min-height: var(--tap, 48px); }
+.cw-answers .btn-text { margin-left: auto; }
+.cw-closed .cw-answers .btn-text { margin-left: -8px; }
+.cw-section { margin-top: 28px; }
+.cw-problem { color: var(--clay); }
+.cw-closes { margin-top: 16px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }
+.cw-closes-line { margin: 0; }
+.cw-closes .btn-text { margin: 4px 0 0 -8px; min-height: var(--tap, 48px); }
+
+/* In motion */
+.cw-nudge { margin: 4px 0 0; font-weight: 600; }

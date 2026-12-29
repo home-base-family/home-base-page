@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { ACTION_LABEL, IN_LATER } from './today.js';
 import { callInfo, telHref } from './callinfo.js';
 import { esc, day } from './ui.js';
+import { repeatFacts } from './repeats.js';
 
 export const STATE_LABEL = {
   'inbox': 'New, not sorted yet',
@@ -18,7 +19,7 @@ export const STATE_LABEL = {
   'dropped': 'Dropped',
 };
 
-export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '' }) {
+export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '', repeats = false, people = [] }) {
   const open = item.state !== 'done' && item.state !== 'dropped';
   const overdue = open && item.due_on && item.due_on < today;
   // An item in Later that is due again is back on Today, and can be put off again.
@@ -31,6 +32,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
   if (item.plate_on) rows.push(['On the plate', day(item.plate_on, today)]);
   if (item.due_on) rows.push(['Due', `${day(item.due_on, today)}${overdue ? ' <span class="tag tag-overdue">Overdue</span>' : ''}`]);
   if (item.usual_minutes) rows.push(['Usually takes', `${item.usual_minutes} minutes`]);
+  if (repeats) rows.push(...repeatFacts(item, today, working, people));
   const facts = rows.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const notes = item.detail ? `<section class="task-notes"><h2>Notes</h2><p>${esc(item.detail)}</p></section>` : '';
   const c = (item.action === 'call') ? callInfo(item) : null;

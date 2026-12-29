@@ -24,7 +24,8 @@ import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe, tooS
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
-import { PHONE_KEY, SETTINGS_ON } from './config.js';
+import { PHONE_KEY, SETTINGS_ON, REPEATS_ON } from './config.js';
+import { repeating, repeatChoices, repeatSaid, repeatRefusal, sampleRepeat, nextOwner, ownerChoices, giveSaid } from './repeats.js';
 import { openSettings, renderSettings, clickSettings, submitSettings, resetSettings } from './settings.js';
 import { sampleSettings } from './sample-settings.js';
 import { phoneState, turnOn, turnOff, sendTest, forgetPhone } from './phone.js';
@@ -34,11 +35,13 @@ import { renderPurchase } from './purchase.js';
 import { isStage6, openStage6, renderStage6, clickStage6, resetStage6, rereadStage6 } from './stage6.js';
 import { openQuestions, renderQuestions, clickQuestions, resetQuestions, sampleQuestions } from './questions.js';
 import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
+import { closingOn, closingAsks, closingScreen, closingBlock, closingPatch, closingSaid, motionScreen, motionTotal } from './closing/link.js';
+import { closingSample } from './closing/sample.js';
 import { sampleStage6 } from './sample6.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
 import { isOpen, day } from './ui.js';
 import {
-  SAMPLE_PERSON, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
+  SAMPLE_PERSON, SAMPLE_OTHER, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
   sampleCards, samplePresses, sampleAdvance, sampleHealth,
 } from './sample.js';
 
@@ -95,6 +98,8 @@ const LOOKS = [
   { id: 'garden-full', label: 'Full bloom' },
   { id: 'task-timing', label: 'Timing a task' },
   { id: 'task-asked', label: 'How long it took' },
+  { id: 'task-repeats', label: 'A task that repeats' },
+  { id: 'task-repeats-never', label: 'Repeats: never' },
   { id: 'time', label: 'Your time' },
   { id: 'time-empty', label: 'Nothing timed' },
   { id: 'settings', label: 'Settings' },
@@ -112,6 +117,7 @@ const TABS = [
 ];
 
 const state = {
+  cw: { busy: '', error: '' }, sent: [],     // closing well (switched off)
   screen: 'loading',            // 'loading' | 'signin' | 'app'
   route: { name: 'today' },     // the screen shown inside the app
   stack: [],                    // routes to go back to
@@ -293,6 +299,7 @@ function shell() {
       <div class="frame">
         <div class="frame-inner">
           <button class="status-line" id="status-line" type="button" hidden></button>
+          <button class="status-line is-ready" id="ready-line" type="button" hidden></button>
           <main class="scroll" id="scroll">
             <div class="page">
               <div class="corner corner-left">${corner()}</div>
@@ -335,8 +342,8 @@ function renderRoute() {
           drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf, reads: state.chats.data?.channels || null,
             open: isOpen(it) }),
           deciding: needsMe(state.drafts, it.id, me().id),
-          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
-        }),
+          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), repeats: repeatsOn(), people: state.people, hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+        }) + (closingOn(SAMPLE) ? closingBlock(it, state.cw.busy === `${it.id}:flip`) : ''),
       };
     }
     case 'areas': return { html: renderAreas({ areas: state.areas, items: views.inMyView() }) };
@@ -355,9 +362,13 @@ function renderRoute() {
         errands: views.errands().filter(isOpen).length,
         handed: views.handed().length,
         purchases: views.purchases().length,
+        closing: closingOn(SAMPLE) ? closingAsks(cwView()).length : null,
+        motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
       };
       return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, channels: SAMPLE || !!state.chats.data }) };
     }
+    case 'motion': return { html: motionScreen(cwView(), { back: backLabel() }) };
+    case 'closing': return { html: closingScreen(cwView(), { busy: state.cw.busy, error: state.cw.error, back: backLabel() }) };
     case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking }) };
     case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking }) };
     case 'handed': return { html: renderHanded({ items: views.handed(), other: other(), today }) };
@@ -380,7 +391,8 @@ function renderRoute() {
       const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
       return renderToday({
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch))) || readyLine(ready())), now: new Date(),
+        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)))), now: new Date(),
+        ready: SAMPLE || state.look === 'offline' ? '' : readyLine(ready()),   // a line of its own: no warning may hide it
       });
     }
   }
@@ -401,7 +413,7 @@ function renderPanes() {
   }
   const detail = opened ? renderRoute().html
     : `<div class="pane-empty">${medallion({ height: 64 })}<p>Choose something on the left<br>to see it here.</p></div>`;
-  return { status: list.status, html: `<div class="panes"><div class="pane-list" id="pane-list">${list.html}</div><section class="pane-detail" id="pane-detail" aria-label="Opened">${detail}</section></div>` };
+  return { status: list.status, ready: list.ready, html: `<div class="panes"><div class="pane-list" id="pane-list">${list.html}</div><section class="pane-detail" id="pane-detail" aria-label="Opened">${detail}</section></div>` };
 }
 let paneShows = '';   // what the right side showed when it was last drawn
 // Light the row on the left that is open on the right.
@@ -497,18 +509,18 @@ function drawScreen() {
   keepThreadInputs();
   const screen = document.getElementById('screen');
   const shellEl = document.getElementById('shell');
-  const line = document.getElementById('status-line');
+  const line = document.getElementById('status-line'); const readyBar = document.getElementById('ready-line');
   const signin = state.screen === 'signin';
   shellEl.classList.toggle('no-tabbar', signin);
   if (signin) {
-    line.hidden = true;
+    line.hidden = true; readyBar.hidden = true;
     shutChoices(); window.homeBaseGarden?.close();   // nothing lies over the sign-in screen
     screen.innerHTML = renderSignin(state.signin);
   } else if (state.screen === 'loading') {
-    line.hidden = true;
+    line.hidden = true; readyBar.hidden = true;
     screen.innerHTML = renderToday({ person: { name: '' }, lists: computeLists([], ''), look: 'loading', chip: null, status: '', now: new Date() }).html;
   } else {
-    const { html, status = '' } = panesOn() ? renderPanes() : renderRoute();
+    const { html, status = '', ready: waits = '' } = panesOn() ? renderPanes() : renderRoute();
     // The right side scrolls by itself: drawn again with the same thing open, it stays where the parent was.
     const place = document.getElementById('pane-detail')?.scrollTop || 0;
     screen.innerHTML = html;
@@ -521,6 +533,8 @@ function drawScreen() {
     }
     line.hidden = !status;
     line.textContent = status;
+    readyBar.hidden = !waits;
+    readyBar.textContent = waits;
   }
   // The lit bottom-bar button.
   for (const t of TABS) {
@@ -545,7 +559,7 @@ function currentLook() {
   const r = state.route;
   if (r.name === 'today') return state.look;
   if (r.name === 'task' && state.draftLook) return state.draftLook;
-  if (r.name === 'task' && /^task-(timing|asked)$/.test(state.s6look)) return state.s6look;
+  if (r.name === 'task' && /^task-(timing|asked|repeats|repeats-never)$/.test(state.s6look)) return state.s6look;
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
@@ -630,6 +644,8 @@ function loadSample() {
   state.people = SAMPLE_PEOPLE;
   state.areas = SAMPLE_AREAS;
   state.items = sampleItems(state.today).map((i) => (i.closed_at === 'today' ? { ...i, closed_at: new Date().toISOString() } : i));
+  // The made-up tasks join the sample only when the address asks for them (?sample&closing), so the plain sample stays the same once the switch is on.
+  if (SAMPLE && new URLSearchParams(location.search).has('closing')) Object.assign(state, closingSample(state.items, state.today, SAMPLE_PERSON, SAMPLE_OTHER));
   state.cards = sampleCards();
   state.presses = samplePresses('threads');
   state.run = { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null };
@@ -692,6 +708,8 @@ function applySampleLook(look) {
     'review-off': ['more', [{ name: 'more' }], { name: 'review' }],
     'task-timing': ['today', [{ name: 'today' }], { name: 'task', id: 's2' }],
     'task-asked': ['today', [{ name: 'today' }], { name: 'task', id: 's7' }],
+    'task-repeats': ['today', [{ name: 'today' }], { name: 'task', id: 's14' }],
+    'task-repeats-never': ['today', [{ name: 'today' }], { name: 'task', id: 's14' }],
     time: ['more', [{ name: 'more' }], { name: 'time' }],
     'time-empty': ['more', [{ name: 'more' }], { name: 'time' }],
     settings: ['more', [{ name: 'more' }], { name: 'settings' }],
@@ -709,6 +727,7 @@ function applySampleLook(look) {
     if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
     if (route.name === 'settings') openSettings(settingsCtx);
     if (route.name === 'task') { state.s6look = look; resetTime(sampleStage6(look, state.today)); openTime(item(route.id), stage6Ctx); }
+    if (look === 'task-repeats') state.items = state.items.map((i) => (i.id === route.id ? { ...i, repeat: sampleRepeat('year', i, state.today) } : i));
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
     if (route.name === 'telegram-areas') { state.s6look = look; resetQuestions(sampleQuestions(look)); openQuestions(questionsCtx); }
@@ -743,7 +762,7 @@ function forgetTyped() {
 
 async function loadAll({ quiet = false } = {}) {
   let no = ++loadNo;
-  const editsBefore = edits; const unsureBefore = unsure; const unclearBefore = [...unclear];
+  const editsBefore = edits; const unsureBefore = unsure; const unclearBefore = [...unclear]; const cwErrorBefore = state.cw.error;
   if (!quiet) { state.screen = 'loading'; render(); }
   try {
     const session = await api.currentSession();
@@ -780,7 +799,7 @@ async function loadAll({ quiet = false } = {}) {
     if (lost.length) items.push(...await api.loadItemsById(lost).catch(() => []));
     if (no !== loadNo) return;
     if (edits !== editsBefore) { loadAll({ quiet }); return; }
-    if (unsure === unsureBefore) unsure = 0;
+    if (unsure === unsureBefore) { unsure = 0; if (cwErrorBefore === state.cw.error) state.cw.error = ''; }   // read again since: the list shows how it stands
     readAgain(unclearBefore, drafts !== state.drafts, cards !== state.cards);
     if (left && left.id !== person.id) forgetTyped();   // the other parent signed in on this phone
     if (out) state.tg.out = out;
@@ -791,6 +810,7 @@ async function loadAll({ quiet = false } = {}) {
     keepThreadInputs();
     setDrafts(drafts);
     if (!SAMPLE && Date.now() - triedStuck >= STUCK_AGAIN_MS) { triedStuck = Date.now(); setTimeout(sendStuck, 0); }
+    if (closingOn(SAMPLE)) api.loadSent().then((sent) => { if (no !== loadNo) return; state.sent = sent; render(); }, () => {});   // not after sign-out
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') {
       state.look = 'today'; state.route = { name: 'today' }; state.tab = 'today'; state.stack = [];
@@ -875,13 +895,15 @@ async function doVerify() {
 }
 
 let leaving = false;            // signing out by their own tap
-async function doSignOut() {
-  if (SAMPLE) { toast('In the real app this signs you out on this phone.'); return; }
+async function doSignOut(all = false) {
+  if (SAMPLE) { toast('In the real app this signs you out.'); return; }
   leaving = true; left = null; newIds.clear();
   try { await forgetPhone(api); } catch { /* never in the way of signing out */ }
-  try { await api.signOut(); } catch (err) { /* signed out locally either way */ }
+  let failed = false;
+  try { await api.signOut({ all }); } catch (err) { failed = all; /* signed out here either way */ }
   wipe();
   render();
+  if (failed) toast('Signed out on this device only. No answer came for the others, so they may still be signed in. Sign in again and try once more.', 'error');
 }
 
 // Nothing of this parent's stays for the next one on this phone, typed text included. The one place for it: after Sign out,
@@ -898,6 +920,7 @@ function wipe() {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
     cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), loadedAt: 0,
+    cw: { busy: '', error: '' }, sent: [],
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
@@ -957,6 +980,49 @@ async function applyChange(id, kind, quiet = false) {
   if (kind === 'done' || kind === 'reopen') tellEmail(id, kind === 'done');
   if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
   return updated;
+}
+
+// ---------- Closing well (src/closing; switched off) ----------
+const cwToday = () => (api ? api.householdToday() : state.today);   // the real day, also on a screen left open past midnight
+const cwView = () => ({ items: state.items, me: me().id, today: cwToday(), sent: state.sent, dayOf: (iso) => (api ? api.householdDateOf(iso) : state.today), sentDay: api?.householdDateOf });
+async function closingTap(kind, id) {
+  const it = item(id);
+  if (!it || state.cw.busy) return;
+  if (stillUnclear(id, kind)) return;
+  const who = me().id;
+  const ask = closingAsks(cwView()).find((a) => a.item.id === id);
+  state.cw = { busy: `${id}:${kind}`, error: '' };
+  render();
+  try {
+    const patch = closingPatch(kind, it, cwToday());
+    let updated;
+    if (SAMPLE) {
+      await new Promise((r) => setTimeout(r, 300));
+      const closing = patch.state === 'done' || patch.state === 'dropped';
+      updated = { ...it, ...patch, ...('state' in patch ? { closed_at: closing ? new Date().toISOString() : null, closer: closing ? me().name : '' } : {}) };
+    } else updated = await api.changeItem(id, patch, it);   // the task as the parent saw it: a newer page refuses the tap if it changed meanwhile
+    if (me()?.id !== who) return;   // signed out meanwhile: nothing is said to the next one on this phone
+    edits += 1; unclear.delete(id);
+    state.items = state.items.map((i) => (i.id === id ? updated : i));
+    state.cw = { busy: '', error: '' };
+    if ('state' in patch) openTime(updated, stage6Ctx);   // as with Done anywhere else
+    const said = closingSaid(kind, ask);
+    if (said) toast(said);
+    if ('state' in patch) tellEmail(id, kind !== 'reopen');
+  } catch (err) {
+    if (err?.kind === 'changed') {
+      // Changed after it was shown: by someone else, or by this same tap when a weak signal lost the answer. Read it again.
+      await loadAll({ quiet: true });
+      if (me()?.id !== who) return;
+      state.cw = { busy: '', error: '' };
+      toast('This task changed just now. Here is how it stands.', 'error');
+    } else {
+      if (me()?.id !== who) return;
+      noAnswerFor(id, kind, err); notSure(err);
+      state.cw = { busy: '', error: api ? api.plainError(err, 'change') : 'That was not saved. Try again.' };
+    }
+  }
+  render();
 }
 
 // Closing a task ends an email still waiting on it (the server clears any approval): say so, and read the drafts again.
@@ -1117,6 +1183,92 @@ async function changeTask(kind) {
     toast(msg, 'error');
   }
   render();
+}
+
+// ---------- Tasks that repeat (repeats.js) ----------
+const repeatsOn = () => REPEATS_ON || (SAMPLE && /^task-repeats/.test(state.s6look));
+
+function chooseRepeat(from) {
+  const id = state.route.id; const it = item(id);
+  if (!it) return;
+  openChoices({ title: 'How often does it come back?', rows: repeatChoices(it), from, onPick: (c) => {
+    if (repeating(item(id) || {})?.every !== c) changeRepeat(id, c === 'never' ? null : c);
+  } });
+}
+
+// Saves how often, and offers Undo. `undo` (an Undo itself): what it was before, and what the tap had made of it.
+async function changeRepeat(id, every, undo = null) {
+  const what = `repeat ${every || 'never'}`;
+  if (stillUnclear(id, what)) return;
+  const who = me()?.id; const before = item(id);
+  if (!before) return;
+  const here = () => state.route.name === 'task' && state.route.id === id;
+  if (here()) state.task = { working: 'repeat', error: '' };
+  render();
+  try {
+    if (undo && !SAMPLE) {   // changed since, on another phone or by Claude: that one wins
+      const now = repeating(await api.getItem(id)); const mine = repeating({ repeat: undo.after });
+      if (now?.every !== mine?.every || now?.from_on !== mine?.from_on) throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
+    }
+    const r = SAMPLE ? (every ? sampleRepeat(every, before, state.today) : { ...before.repeat, stopped_at: 'now' }) : await api.saveRepeat(id, every, undo?.from || null);
+    if (me()?.id !== who) return;   // signed out meanwhile
+    edits += 1; unclear.delete(id);
+    state.items = state.items.map((i) => (i.id === id || (i.repeat && i.repeat.id === r.id) ? { ...i, repeat: r } : i));
+    if (here()) state.task = null;
+    const was = repeating(before);
+    toast(repeatSaid(r, state.today), 'ok', undo ? null : () => changeRepeat(id, was?.every || null, { from: was?.from_on, after: r }));
+  } catch (err) {
+    if (me()?.id !== who) return;
+    if (err.kind === 'changed') { if (here()) state.task = null; await loadAll({ quiet: true }); render(); toast(LEFT_ALONE, 'error'); return; }
+    noAnswerFor(id, what, err); notSure(err);
+    const msg = repeatRefusal(err) || (api ? api.plainError(err, 'change') : 'That change was not saved. Try again.');
+    if (here()) state.task = { working: '', error: msg };
+    toast(msg, 'error');
+  }
+  render();
+  if (here() && document.activeElement === document.body) document.getElementById('task-repeats')?.focus({ preventScroll: true });   // VoiceOver and the keyboard stay on the line
+}
+
+function chooseNextOwner(from) {
+  const id = state.route.id; const it = item(id);
+  if (!it || !repeating(it)) return;
+  openChoices({ title: 'Who gets the next ones?', rows: ownerChoices(it, state.people), from, onPick: (to) => {
+    const r = repeating(item(id) || {});
+    if (r && nextOwner(r, state.people)?.space !== to) giveNextOnes(id, to);
+  } });
+}
+
+// Who gets the next ones, for good, with Undo. `undo`: an Undo itself, with the one the tap had given them to.
+async function giveNextOnes(id, to, undo = null) {
+  const what = `repeat give ${to}`;
+  if (stillUnclear(id, what)) return;
+  const who = me()?.id; const before = item(id); const had = repeating(before || {});
+  if (!had) return;
+  const here = () => state.route.name === 'task' && state.route.id === id;
+  if (here()) state.task = { working: 'repeat-give', error: '' };
+  render();
+  try {
+    if (undo && !SAMPLE) {   // changed since: that one wins
+      const now = repeating(await api.getItem(id));
+      if (!now || nextOwner(now, state.people)?.space !== undo) throw Object.assign(new Error('changed meanwhile'), { kind: 'changed' });
+    }
+    const r = SAMPLE ? { ...had, next_owner: to } : await api.giveRepeat(id, to);
+    if (me()?.id !== who) return;   // signed out meanwhile
+    edits += 1; unclear.delete(id);
+    state.items = state.items.map((i) => (i.id === id || (i.repeat && i.repeat.id === r.id) ? { ...i, repeat: r } : i));
+    if (here()) state.task = null;
+    const was = nextOwner(had, state.people)?.space;
+    toast(giveSaid(nextOwner(r, state.people)?.name || ''), 'ok', undo || !was || was === to ? null : () => giveNextOnes(id, was, to));
+  } catch (err) {
+    if (me()?.id !== who) return;
+    if (err.kind === 'changed') { if (here()) state.task = null; await loadAll({ quiet: true }); render(); toast(LEFT_ALONE, 'error'); return; }
+    noAnswerFor(id, what, err); notSure(err);
+    const msg = repeatRefusal(err) || (api ? api.plainError(err, 'change') : 'That change was not saved. Try again.');
+    if (here()) state.task = { working: '', error: msg };
+    toast(msg, 'error');
+  }
+  render();
+  if (here() && document.activeElement === document.body) document.getElementById('task-next-owner')?.focus({ preventScroll: true });
 }
 
 async function toggleDone(id) {
@@ -1690,6 +1842,7 @@ function onClick(e) {
     return;
   }
 
+  if (d.cw) { closingTap(d.cw, d.cwItem); return; }
   if (channelsTap(state.chats, b, channelTools(state.chats))) return;
   if (d.time) { clickTime(d, stage6Ctx); return; }
   if (d.set) { clickSettings(d, settingsCtx); return; }
@@ -1725,6 +1878,8 @@ function onClick(e) {
     case 'task-done': changeTask('done'); return;
     case 'task-reopen': changeTask('reopen'); return;
     case 'task-later': changeTask('later'); return;
+    case 'task-repeats': chooseRepeat(b); return;
+    case 'task-next-owner': chooseNextOwner(b); return;
     case 'task-options': go({ name: 'purchase', id: state.route.id }); return;
     case 'purchase-approve':
       toast('Approving an option comes with Claude’s runs. Nothing was ordered.');
@@ -1733,6 +1888,7 @@ function onClick(e) {
       toast('In the real app this asks Claude to look again. Nothing was ordered.');
       return;
     case 'more-signout': doSignOut(); return;
+    case 'more-signout-all': doSignOut(true); return;
     case 'system-check': systemCheck(); return;
     case 'phone-on': phoneDo((api_) => turnOn(api_, PHONE_KEY), 'on', 'Done. Press Send a test to try it.'); return;
     case 'phone-off': phoneDo(turnOff, 'off', ''); return;
@@ -1744,12 +1900,14 @@ function onClick(e) {
     case 'tg-unlink-no': state.tg.confirmUnlink = false; render(); return;
     case 'tg-unlink-yes': tgUnlink(); return;
     case 'tg-resume': tgResume(); return;
+    case 'ready-line':
+      if (ready().length) goFromToday({ name: 'task', id: ready()[0].item_id }); else render();
+      return;
     case 'status-line':
       if (staleLine()) { loadAll({ quiet: true }); return; }
       if (!SAMPLE && draftLine(state.drafts, me().id, state.items, state.today)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0] || toSendByHand(state.drafts, me().id, state.items, state.today)[0]).item_id }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
-      if (!statusLine(state.sys.health ? '' : backupLine(state.backup), state.batch) && ready().length) { goFromToday({ name: 'task', id: ready()[0].item_id }); return; }
       toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
     case 'today-try-again':
