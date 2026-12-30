@@ -25,6 +25,8 @@ export function sampleStage6(look, today) {
       { item_id: 'm2', title: 'Compare summer camps', state: 'claude working', area: 'Kids', since: ago(9) },
     ],
   };
+  if (look !== 'review-none') review.looks = [['k1', 'Home', 'Think about a new sofa', 74], ['k2', 'My work', 'Sort the old photos', 47]]
+    .map(([id, area, title, since]) => ({ id, item_id: `i-${id}`, area, title, since: ago(since), again: look === 'review-answered' }));
   const g = { 'garden-new': 1, 'garden-full': 6 }[look] || 4;
   const garden = g === 1 ? {
     stars: 0, today: { finished: 0, won: false, minutes: 0, minutes_not_known: 0, titles: [] },
@@ -57,6 +59,7 @@ export function sampleStage6(look, today) {
     loadReview: async () => { await fail(); return structuredClone(review); },
     answerReview: async () => { await wait(200); },
     undoReview: async () => { await wait(200); },
+    lookAgainLater: async () => { await wait(200); },
     loadGarden: async () => structuredClone(garden),
   };
 }

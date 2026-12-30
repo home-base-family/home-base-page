@@ -9,7 +9,7 @@ import { renderMotion } from './motion_view.js';
 export const CLOSING_ON = true;
 export const closingOn = (sample) => CLOSING_ON || (sample && new URLSearchParams(location.search).has('closing'));
 // The extra columns the page reads once it is on.
-export const CLOSING_FIELDS = ', closes, asked_on, close_rule, close_note';
+export const CLOSING_FIELDS = ', closes, asked_on, ask_again_on, close_rule, close_note';
 
 export const closingAsks = (s) => askList(s.items, { me: s.me, today: s.today, sent: s.sent ?? [], dayOf: s.sentDay });
 export const closingScreen = (s, { busy, error, back }) => renderClosing({
@@ -25,8 +25,8 @@ export function closingPatch(kind, item, today) {
   if (kind === 'flip') return flipCloses(item);
   return ANSWER[kind](today);
 }
-export function closingSaid(kind, ask) {
+export function closingSaid(kind, item) {   // item: as it was saved
   if (kind === 'reopen') return 'Back on your list.';
   if (kind === 'flip') return '';
-  return typeof SAID[kind] === 'function' ? SAID[kind](ask?.kind) : SAID[kind];
+  return typeof SAID[kind] === 'function' ? SAID[kind](item) : SAID[kind];
 }

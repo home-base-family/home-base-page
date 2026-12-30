@@ -16,6 +16,8 @@ export async function loadReview() {
 }
 export const answerReview = (id, answer) => rpc('review_answer', { p_id: id, p_answer: answer });
 export const undoReview = (id) => rpc('review_undo', { p_id: id });
+export const lookAgainLater = (id, undo) => rpc('review_look_again', { p_id: id, p_undo: undo });
+export const countReview = () => rpc('review_count');
 export const loadGarden = () => rpc('garden_page');
 
 // ---------- The time record (part C, separate) ----------

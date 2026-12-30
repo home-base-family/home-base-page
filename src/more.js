@@ -33,7 +33,7 @@ export function renderMore({ person, other, counts, system = false, settings = f
       ${GARDEN_ON ? row({ id: 'garden', iconName: 'star', label: 'Your garden', go: 'garden' }) : ''}
       ${counts.closing != null ? row({ id: 'closing', iconName: 'tick', label: 'Did this happen?', count: counts.closing, go: 'closing' }) : ''}
       ${counts.motion != null ? row({ id: 'motion', iconName: 'threads', label: 'In motion', count: counts.motion, go: 'motion' }) : ''}
-      ${row({ id: 'review', iconName: 'tick', label: 'Weekly review', go: 'review' })}
+      ${row({ id: 'review', iconName: 'tick', label: 'Weekly review', count: counts.review ?? null, go: 'review' })}
       ${TIME_ON ? row({ id: 'time', iconName: 'today', label: 'Your time', go: 'time' }) : ''}
     </div>
     <div class="diamond-sep">${diamondDivider()}</div>

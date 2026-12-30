@@ -1,6 +1,6 @@
 // Stage 6 screens under More: the weekly review and the garden. One small store, so app.js only routes to it.
 // The reads come from data6.js, or from sample6.js in ?sample, which answer the same way.
-import { renderReview } from './review.js';
+import { renderReview, reviewWaits } from './review.js';
 import { renderGarden } from './garden.js';
 import { renderTime } from './time.js';
 import { esc, header, quietState } from './ui.js';
@@ -22,6 +22,9 @@ export function resetStage6(newSource = null) { gone = s; s = fresh(); source = 
 // Before its migration is live, the database does not know the function yet.
 const words = (err, ctx) => (err && (err.code === 'PGRST202' || err.code === '42883') ? 'This screen is not switched on&nbsp;yet.' : esc(ctx.plainError(err)));
 
+// The number under More follows what is answered here.
+const counted = (mine, ctx) => { if (mine.name === 'review' && mine !== gone) ctx.reviewCounted?.(reviewWaits(mine.data)); };
+
 export async function openStage6(name, ctx, which = '') {
   const mine = s = { ...fresh(), name };
   ctx.render();
@@ -30,6 +33,7 @@ export async function openStage6(name, ctx, which = '') {
     const data = await SCREENS[name].load(source, which);
     if (s !== mine) return;   // gone elsewhere, or signed out, meanwhile
     s.data = data;
+    counted(mine, ctx);
   } catch (err) {
     if (s !== mine) return;
     s.failed = words(err, ctx); s.lost = !err?.code; s.which = which;
@@ -69,6 +73,7 @@ function lookAgain(mine, ctx) {
   SCREENS[mine.name].load(source).then((now) => {
     if (mine.working) return;
     Object.assign(mine, { data: now, unclear: null, error: null });
+    counted(mine, ctx);
     if (s === mine) ctx.render();
   }).catch(() => {   // not read yet: again, as long as it is on the screen
     clearTimeout(mine.again);
@@ -90,10 +95,14 @@ export async function clickStage6({ s6: what, id }, ctx) {
   mine.working = id; mine.error = null;
   ctx.render();
   try {
-    if (what === 'undo') await source.undoReview(id); else await source.answerReview(id, what);
+    if (what === 'look' || what === 'unlook') {
+      await source.lookAgainLater(id, what === 'unlook');
+      mine.data.looks = mine.data.looks.map((x) => (x.id === id ? { ...x, again: what === 'look' } : x));
+    } else if (what === 'undo') await source.undoReview(id); else await source.answerReview(id, what);
     mine.data.suggestions = mine.data.suggestions.map((x) => (x.id === id ? { ...x, answer: what === 'undo' ? null : what } : x));
     const x = mine.data.suggestions.find((y) => y.id === id);
-    if (what !== 'keep') ctx.itemsChanged(x?.kind === 'later' ? '' : x?.item_id, what === 'agree');
+    if (x && what !== 'keep') ctx.itemsChanged(x?.kind === 'later' ? '' : x?.item_id, what === 'agree');
+    counted(mine, ctx);
   } catch (err) {
     mine.error = { id, text: refusal(err, ctx) };
     if (ctx.noAnswer(err)) { mine.unclear = { id, what }; if (mine !== gone && document.getElementById(`review-${id}`)) ctx.toast(mine.error.text, 'error'); setTimeout(() => lookAgain(mine, ctx), 20); }

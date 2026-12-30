@@ -5,9 +5,11 @@ export const addDays = (d, n) => { const t = new Date(`${d}T12:00:00Z`); t.setUT
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
 // Claude is on it, or it waits for someone else: not the parent's to answer.
 const THEIRS = (i) => OPEN(i) && i.state !== 'claude working' && i.state !== 'waiting on others';
-// After "Not yet": a task whose day has passed is asked about again the next day; one whose message was sent is
-// given three days for an answer to come.
-export const ASK_AGAIN = { date: 1, sent: 3 };
+// After "Not yet": something urgent is asked about again the next day, anything else after three days (Zainab, Dec 28).
+// The server sets the day (ask_again_on, list_asks.sql); this is the same rule for an answer from before, and for the sample.
+const URGENT_AREAS = ['Kids', 'Health and insurance', 'Money and admin'];
+export const isUrgent = (i) => i.action === 'sign or pay' || URGENT_AREAS.includes(i.area);
+export const askAgainOn = (i) => i.ask_again_on ?? (i.asked_on ? addDays(i.asked_on, isUrgent(i) ? 1 : 3) : null);
 
 // "Did this happen?" for one parent. Two kinds, never both for one task (a sent message says more than a date):
 //   sent  its email or text was approved and sent, and it is still open. Nothing closes it by itself.
@@ -24,7 +26,7 @@ export function askList(items, { me, today, sent = [], dayOf = (iso) => iso.slic
     const s = bySent.get(i.id);
     const kind = s ? 'sent' : (i.due_on && i.due_on < today && i.closes !== 'itself') ? 'date' : null;
     if (!kind) continue;
-    if (i.asked_on && addDays(i.asked_on, ASK_AGAIN[kind]) > today) continue;       // answered "Not yet" lately
+    if (askAgainOn(i) > today) continue;       // answered "Not yet" lately
     out.push({ item: i, kind, since: kind === 'sent' ? dayOf(s.sent_at) : i.due_on, channel: s?.channel ?? null, to: s?.recipient_label ?? null });
   }
   return out.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
@@ -38,7 +40,7 @@ export const ANSWER = {
 };
 export const SAID = {
   done: 'Marked done.',
-  'not-yet': (kind) => (kind === 'sent' ? 'Still open. I will ask again in three days.' : 'Still open. I will ask again tomorrow.'),
+  'not-yet': (item) => (item && askAgainOn(item) > addDays(item.asked_on, 1) ? 'Still open. I will ask again in three days.' : 'Still open. I will ask again tomorrow.'),
   drop: 'Dropped, not deleted. It is in today’s closed list if you want it back.',
 };
 

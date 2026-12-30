@@ -28,6 +28,24 @@ function suggestion(s, today, working, error) {
     </article>`;
 }
 
+// Tasks with no due date that nobody has looked at for four weeks (review_looks.sql). Open it opens the task.
+function looksCard(looks, working, error) {
+  if (!looks.length) return '';
+  const busy = working ? 'disabled' : '';
+  return `<section class="cw-section" id="review-looks"><h2>Not looked at for a while</h2>
+      <p class="quiet-line">These have no due date, and nobody has touched them for four weeks.</p>
+      <div class="list-cards">${looks.map((k) => `<article class="list-card rv-card${k.again ? ' is-done' : ''}" id="look-${k.id}">
+        <div class="card-top"><span class="card-area">${esc(k.area || '')}</span></div>
+        <h3 class="rv-title">${esc(k.title)}</h3>
+        ${error && error.id === k.id ? `<p class="field-error" id="review-error" role="alert">${esc(error.text)}</p>` : ''}
+        ${k.again ? `<div class="rv-answer"><span id="review-said-${k.id}">I will ask again in two weeks.</span>
+          <button class="btn-text" id="review-unlook-${k.id}" type="button" data-s6="unlook" data-id="${k.id}" ${busy}>Undo</button></div>`
+    : `<div class="card-actions card-actions-2"><button class="btn-secondary btn-small" id="review-open-${k.id}" type="button" data-item="${esc(k.item_id)}">Open it</button><button class="btn-secondary btn-small" id="review-look-${k.id}" type="button" data-s6="look" data-id="${k.id}" ${busy}>Ask again in two weeks</button></div>`}
+      </article>`).join('')}</div></section>`;
+}
+// How many still wait for an answer: the number under More.
+export const reviewWaits = (d) => (d.suggestions || []).filter((x) => !x.answer).length + (d.looks || []).filter((x) => !x.again).length;
+
 function weekCard(weeks, today) {
   if (!weeks.length) return '';
   const now = weeks[weeks.length - 1];
@@ -66,8 +84,9 @@ function buzzCard(b) {
 
 export function renderReview({ data, area = '', working = '', error = null, today, back }) {
   const all = data.suggestions || [];
+  const looks = data.looks || [];
   const open = all.filter((s) => !s.answer).length;
-  const sub = !data.week_on ? '' : !all.length ? 'Nothing to prune this week.' : open
+  const sub = !data.week_on ? '' : !all.length ? (looks.length ? '' : 'Nothing to prune this week.') : open
     ? `${WORDS[open] || open} ${open === 1 ? 'suggestion' : 'suggestions'}. You decide.` : 'All answered. Thank you.';
   const areas = [...new Set(all.map((s) => s.area).filter(Boolean))];
   const chosen = areas.includes(area) ? area : '';
@@ -79,5 +98,5 @@ export function renderReview({ data, area = '', working = '', error = null, toda
     : !all.length ? quietState(doneOrnament(), 'The list is in good&nbsp;shape.')
       : `${chips}<div class="list-cards">${shown.map((s) => suggestion(s, today, working, error)).join('')}</div>`;
   return `<div id="review">${header({ id: 'review', title: 'Weekly review', sub, back })}${body}
-    ${weekCard(data.weeks || [], today)}${motionCard(data.in_motion || [], today)}${buzzCard(data.buzz)}</div>`;
+    ${looksCard(looks, working, error)}${weekCard(data.weeks || [], today)}${motionCard(data.in_motion || [], today)}${buzzCard(data.buzz)}</div>`;
 }

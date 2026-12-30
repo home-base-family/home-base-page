@@ -363,6 +363,7 @@ function renderRoute() {
         handed: views.handed().length,
         purchases: views.purchases().length,
         closing: closingOn(SAMPLE) ? closingAsks(cwView()).length : null,
+        review: state.reviewWaits || null,   // gone when all is answered
         motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
       };
       return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, channels: SAMPLE || !!state.chats.data }) };
@@ -585,6 +586,7 @@ const stage6Ctx = {
   isMine: (i) => i.owner_id === me().id,
   isToday: (iso) => dateOf(iso) === state.today,
   plainError: (err, during) => (api ? api.plainError(err, during) : 'That change was not saved. Try again.'),
+  reviewCounted: (n) => { state.reviewWaits = n; },
   itemsChanged: (id = '', closed = false) => { edits += 1; if (id) tellEmail(id, closed); if (!SAMPLE) loadAll({ quiet: true }); },   // an agreed suggestion moved an item, or closed it
 };
 
@@ -810,6 +812,7 @@ async function loadAll({ quiet = false } = {}) {
     keepThreadInputs();
     setDrafts(drafts);
     if (!SAMPLE && Date.now() - triedStuck >= STUCK_AGAIN_MS) { triedStuck = Date.now(); setTimeout(sendStuck, 0); }
+    import('./data6.js').then((six) => six.countReview()).then((n) => { if (no !== loadNo) return; state.reviewWaits = n; render(); }, () => {});   // not known: no number
     if (closingOn(SAMPLE)) api.loadSent().then((sent) => { if (no !== loadNo) return; state.sent = sent; render(); }, () => {});   // not after sign-out
     if (items.length >= api.LOAD_LIMIT) toast('The list is very long; some older items are not shown.', 'error');
     if (state.screen !== 'app') {
@@ -920,7 +923,7 @@ function wipe() {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
     cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), loadedAt: 0,
-    cw: { busy: '', error: '' }, sent: [],
+    cw: { busy: '', error: '' }, sent: [], reviewWaits: 0,
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
     signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
@@ -990,7 +993,6 @@ async function closingTap(kind, id) {
   if (!it || state.cw.busy) return;
   if (stillUnclear(id, kind)) return;
   const who = me().id;
-  const ask = closingAsks(cwView()).find((a) => a.item.id === id);
   state.cw = { busy: `${id}:${kind}`, error: '' };
   render();
   try {
@@ -1006,7 +1008,7 @@ async function closingTap(kind, id) {
     state.items = state.items.map((i) => (i.id === id ? updated : i));
     state.cw = { busy: '', error: '' };
     if ('state' in patch) openTime(updated, stage6Ctx);   // as with Done anywhere else
-    const said = closingSaid(kind, ask);
+    const said = closingSaid(kind, updated);
     if (said) toast(said);
     if ('state' in patch) tellEmail(id, kind !== 'reopen');
   } catch (err) {
