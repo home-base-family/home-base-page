@@ -725,6 +725,12 @@ html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset
 .sys-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 0; }
 .sys-row + .sys-row { border-top: var(--bw-thin) solid var(--line); }
 .sys-row .run-count { grid-column: 1 / -1; margin: 0; }
+
+/* If something stops, at the foot of System. */
+.help-row { border-top: var(--bw-thin) solid var(--line); }
+.help-row summary { min-height: 44px; padding: 12px 0; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.help-row ol { margin: 0 0 14px; padding-left: 24px; font-size: var(--fs-sm); color: var(--ink); }
+.help-row li + li { margin-top: 8px; }
 #phone-panel .btn-text { margin: 12px 0 0 -8px; }
 #ch-mac .btn-text { margin: 4px 0 0 -8px; }
 .ch-ask, .run-panel .chip-wrap + .field-label, .run-panel .field + .field-label { margin-top: 14px; }

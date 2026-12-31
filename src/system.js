@@ -4,6 +4,7 @@
 // Today's line comes from the older sources (backup.js, telegram.js) as before.
 import { esc, header } from './ui.js';
 import { renderPhone } from './phone.js';
+import { renderHelp } from './help.js';
 
 const curly = (s) => String(s || '').replace(/'/g, '’');
 const at = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -50,5 +51,5 @@ export function renderSystem({ sys }) {
         <span class="tag ${c.ok ? 'tag-done' : 'tag-warn'}">${c.ok ? 'Fine' : 'Needs a look'}</span>
         <p class="run-count">${esc(curly(c.detail))}</p>
       </div>`).join('')}
-    </section>` : ''}`;
+    </section>` : ''}${renderHelp()}`;
 }
