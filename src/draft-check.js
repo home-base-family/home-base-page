@@ -4,7 +4,7 @@
 import { esc } from './ui.js';
 import { HOUSEHOLD_TZ } from './config.js';
 
-export const DRAFT_CHECKS_ON = false;
+export const DRAFT_CHECKS_ON = true;
 
 const DAY = new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TZ, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const list = (times) => times.map((t) => DAY.format(new Date(t))).join('; ');
