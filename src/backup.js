@@ -11,6 +11,8 @@ function short(ymd) {
 
 export function backupLine(h) {
   if (!h || h.state === 'ok' || !h.missed_count) return '';
+  // An older gap with last night's copy saved needs nothing from a parent: System names it quietly (Hussain, Dec 31).
+  if (h.last_saved_date && h.due_date && h.last_saved_date >= h.due_date) return '';
   if (h.missed_count === 1 && h.missed_dates?.[0] === h.due_date) {
     return h.state === 'failed' ? 'Last night’s backup didn’t save. Tap for why.' : 'Last night’s backup is missing. Tap for more.';
   }
