@@ -85,7 +85,7 @@ function minutesPart(m) {
 
 function quietPart(m) {
   const h = m.house;
-  const house = h ? `<p class="run-count" id="set-quiet-house">Whatever you choose, Home Base sends nothing from ${clock(h.nothing_from)} to ${clock(h.nothing_until)} and makes no sound before ${clock(h.no_sound_until)}.</p>` : '';
+  const house = h ? `<p class="run-count" id="set-quiet-house">Whatever you choose, Home Base sends nothing from ${clock(h.nothing_from)} to ${clock(h.nothing_until)} and makes no sound before ${clock(h.no_sound_until)}.${h.phone_until ? ` A phone notification waits until ${clock(h.phone_until)}.` : ''}</p>` : '';
   if (s.open === 'quiet') {
     return part('quiet', 'Quiet hours', form('quiet', `
       <label class="set-row"><span>From</span><input class="field set-time" id="set-quiet-from" name="from" type="time" value="${typed('from', m.quiet ? m.quiet.from : '21:00')}"></label>
@@ -93,9 +93,9 @@ function quietPart(m) {
   }
   return part('quiet', 'Quiet hours', `${m.quiet
     ? `<p class="run-line">Quiet from ${clock(m.quiet.from)} to ${clock(m.quiet.until)}. ${word('open', 'Change', { id: 'quiet', name: 'Change your quiet hours' })} ${word('quiet-off', 'Take away', { name: 'Take away your quiet hours' })}</p>
-      <p class="run-count">Telegram messages still arrive then, urgent ones too, without a sound. You share one group, so they are quiet for both of you.</p>`
+      <p class="run-count">These count for this app’s own phone notifications, which only come when Telegram is down. Telegram still makes a sound, because you share one&nbsp;group.</p>`
     : `<p class="run-line">None of your own. ${word('open', 'Set', { id: 'quiet', name: 'Set your quiet hours' })}</p>`}
-    ${m.other_quiet ? `<p class="run-count" id="set-quiet-other">${esc(m.other_quiet.name)} is quiet from ${clock(m.other_quiet.from)} to ${clock(m.other_quiet.until)}. Telegram makes no sound for you then&nbsp;either.</p>` : ''}${house}`);
+    ${house}`);
 }
 
 // The hourly check reads email only (docs/run-tasks/sources-lines.md, line B).

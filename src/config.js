@@ -11,7 +11,7 @@ export const SETTINGS_ON = true;
 // Renaming and joining areas, on that same screen: its own switch. Stays off until everything in docs/drafts/settings/area-names.md is live.
 export const AREAS_ON = false;
 // How often the phones buzzed, in the weekly review (buzz_count is live).
-export const BUZZ_ON = false;
+export const BUZZ_ON = true;
 // Tasks that repeat: the line on a task's screen. Off until docs/drafts/repeating-tasks/repeats.sql is live (without it no list can be read).
 export const REPEATS_ON = true;
 export const HOUSEHOLD_TZ = 'America/New_York';

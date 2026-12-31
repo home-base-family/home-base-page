@@ -3,7 +3,7 @@ import { SAMPLE_AREAS } from './sample.js';
 
 export function sampleSettings() {
   let mine = { list_times: ['07:15', '13:00', '17:45'], watched: false, minutes: [75, 45, 75, 45, 30, 120, 0], quiet: { from: '20:15', until: '06:15' }, other_quiet: { name: 'Parent Two', from: '22:00', until: '06:30' },
-    house: { nothing_from: '22:30', nothing_until: '04:30', no_sound_until: '06:00' },   // made up, not the real ones
+    house: { nothing_from: '22:30', nothing_until: '04:30', no_sound_until: '06:00', phone_until: '07:30' },   // made up, not the real ones
     sources: [{ key: 'email', on: true }] };
   const areas = SAMPLE_AREAS.map((a) => ({ merged_into: null, ...a }));
   const of = (id) => areas.find((a) => a.id === id);
