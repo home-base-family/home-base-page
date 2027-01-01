@@ -874,6 +874,9 @@ html:has(#add-sheet) .toasts { z-index: 22; top: calc(12px + env(safe-area-inset
   background: none; border: 0; border-radius: var(--r-lg, 16px); color: var(--sage); cursor: pointer; }
 .card-sym:active { color: var(--sage-deep); background: var(--sage-tint); }
 .card-row:has(.card[data-swipe]) .card-sym { visibility: hidden; }
+/* DRAFT (stage/changing-day): the line about tasks moved to another day. Quiet: words and a small arrow, no box. */
+.moves-line { display: flex; align-items: center; gap: 4px; width: 100%; min-height: var(--tap); margin-bottom: 8px; padding: 4px; color: var(--ink); font-size: var(--fs-sm); text-align: left; }
+.moves-line svg { flex: none; color: var(--ink-soft); }
 .swipe-hint { margin: 8px 0 0; text-align: center; }
 .choices-title { margin: 4px 0 4px; text-align: center; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-2xl); overflow-wrap: anywhere; }
 .choices-row { width: 100%; text-align: left; }

@@ -21,8 +21,9 @@ export const ACTION_LABEL = {
 // With a batch saved for today, the plate is that batch's items in its order, each as it is now
 // (byId holds every loaded item); otherwise it comes from the items' plate and due dates.
 const OPEN = (i) => i.state !== 'done' && i.state !== 'dropped';
+// back_on (page/src/day.js): the day a parent chose for it. Off Today until then.
 // Not now, tapped today: off Today for the rest of the day, even if due or overdue. Back tomorrow if it is due.
-export const PUT_OFF_TODAY = (i, today) => i.state === 'later' && i.put_off_on === today;
+export const PUT_OFF_TODAY = (i, today) => i.state === 'later' && (i.put_off_on === today || (!!i.back_on && today < i.back_on));
 // In Later and not back yet, so Not now has nothing to do. One that is due again can be put off again.
 export const IN_LATER = (i, today) => i.state === 'later' && (PUT_OFF_TODAY(i, today)
   || !((i.due_on && i.due_on <= today) || (i.plate_on && i.plate_on <= today)));
@@ -133,7 +134,7 @@ function body(look, lists, chip, hint) {
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>${tip}`;
 }
 
-export function renderToday({ person, lists, look, chip, status, ready = '', now, hint = false }) {
+export function renderToday({ person, lists, look, chip, status, ready = '', now, hint = false, under = '', moves = '' }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
@@ -148,7 +149,8 @@ export function renderToday({ person, lists, look, chip, status, ready = '', now
         </div>
       </header>
       <div class="divider" id="today-divider">${divider()}</div>
-      <div class="chips" role="group" aria-label="Show">${chips}</div>
-      ${body(look, lists, chip, hint)}`,
+      <div class="chips" role="group" aria-label="Show">${chips}</div>${moves ? `
+      ${moves}` : ''}
+      ${body(look, lists, chip, hint)}${look === 'today' ? under : ''}`,
   };
 }

@@ -1,0 +1,15 @@
+/* Choosing the day (day.js). Colours, sizes and buttons are the app's own. */
+.day-week { margin-top: 20px; text-align: center; }
+.day-week h2 { margin: 0 0 8px; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-xl); }
+.day-week-days { display: flex; justify-content: center; gap: 8px; }
+.day-door { margin-top: 12px; text-align: center; }
+.day-rows { background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-lg); }
+.day-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.day-row + .day-row { border-top: var(--bw-thin) solid var(--line); }
+.day-what { flex: 1; min-width: 0; }
+.day-what p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.day-sub { color: var(--ink-soft); font-size: var(--fs-xs); }
+.day-does { flex: none; }
+/* A call or an errand with the move button too: never closer than 8, and it wraps where the pane is narrow. */
+.lc-foot:has(.day-move) { flex-wrap: wrap; gap: 8px; }
+.lc-foot:has(.day-move) .call-btn { flex: none; }

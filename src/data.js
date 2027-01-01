@@ -2,7 +2,7 @@
 // and writes only what the access rules allow a signed-in parent.
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
 import { CLOSING_ON, CLOSING_FIELDS } from './closing/link.js';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON, REPEATS_ON } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON, REPEATS_ON, DAY_ON } from './config.js';
 import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
 import { withSaidLate } from './phone-send.js';
 
@@ -30,7 +30,7 @@ const send = (url, init) => patient(url, init);   // the last step of every call
 export const SAVE_WAIT_MS = 10000, SAVE_GIVE_UP_MS = 45000;
 let waiting = 0; let onWaiting = () => {}; let onGaveUp = () => {};
 export function whileSaving(says, gaveUp) { onWaiting = says; onGaveUp = gaveUp; }
-const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|phones_mine|settings_mine|message_settings)$/;
+const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|my_day|phones_mine|settings_mine|message_settings)$/;
 async function patient(url, init = {}) {
   const path = String(url).split('?')[0];
   if (!path.includes('/rest/v1/') || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(init.method) || ONLY_READS.test(path)) return fetch(url, init);
@@ -145,7 +145,7 @@ export async function me(session) {
 }
 
 // The fields the page shows for an item. Owner and closer are people rows.
-const ITEM_FIELDS = 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
+const ITEM_FIELDS = (DAY_ON ? 'back_on, ' : '') + 'id, title, detail, space, state, action, usual_minutes, plate_on, due_on, put_off_on, next_check_on, '
   + 'for_whom, owner_id, created_by, created_at, source, closed_at, updated_at, '
   + (CLOSING_ON ? CLOSING_FIELDS.slice(2) + ', ' : '')     // closing well, switched off: closes, asked_on, close_rule, close_note
   + 'call_number, ask_for, best_time, what_to_say, what_to_bring, address, opening_hours, '
@@ -235,6 +235,41 @@ export async function getItem(id) {
   return flat(data);
 }
 
+// Choosing the day (page/src/day.js, docs/drafts/choosing-the-day/day_choices.sql and day_words.sql).
+const dayCall = async (name, args) => { const { data, error } = await db.rpc(name, args); if (error) throw error; return data; };
+export const myDay = () => dayCall('my_day');
+export const daySource = {
+  item: getItem,
+  week: (day, seen) => dayCall('answer_week', { p_day: day, p_seen: seen }),
+  choose: (i, choice, today, to) => dayCall('choose_day', { p_item: i.id, p_choice: choice, p_today: today, p_day: to,
+    p_shown: { title: i.title, due_on: i.due_on, plate_on: i.plate_on, state: i.state } }),
+  undo: (id) => dayCall('undo_day_choice', { p_id: id }),
+};
+
+// What waits for which decision (page/src/unlock.js, docs/drafts/unlocks/unlocks.sql): open waits, and those answered in the last 14 days.
+export async function loadWaits() {
+  const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+  const { data, error } = await db.from('item_waits')
+    .select('id, item_id, waits_on, ended_at, ended, after, decision:items!waits_on(title, state, close_note, closer:people!closed_by(name))')
+    .or(`ended_at.is.null,ended_at.gte.${since}`).order('id').limit(500);
+  if (error) throw error;
+  return data.map((w) => ({ ...w, decision: w.decision && { ...w.decision, closer: w.decision.closer?.name || '' } }));
+}
+export const unlockSource = {
+  wait: (item, decision) => dayCall('wait_for_answer', { p_item: item, p_decision: decision }),
+  stop: (item) => dayCall('stop_waiting', { p_item: item }),
+  // Only while it is open: an answer given meanwhile, by a run or on another screen, is not written over.
+  answer: async (id, note) => {
+    const { data, error } = await db.from('items').update({ ...MARK_DONE, close_note: note }).eq('id', id).is('closed_at', null).select('id');
+    if (error) throw error;
+    if (data.length) return;
+    const now = await db.from('items').select('state, close_note').eq('id', id).single();
+    if (now.error) throw now.error;
+    if (now.data.state === 'done' && now.data.close_note === note) return;   // this same tap was saved, and its answer got lost
+    throw new Error('That decision was closed in the meantime. Nothing was changed.');
+  },
+};
+
 // Change an item. The database writes the history line and stamps who and when.
 // Items are never deleted: done, later and dropped are states.
 // `was` is the item as the parent saw it. If it was closed, reopened or (for Not now) handed over since, on another
@@ -278,6 +313,8 @@ export async function giveRepeat(id, to) {
 
 // The three changes the task screen makes.
 export const MARK_DONE = { state: 'done', close_rule: 'confirmed' };
+// "Not needed": closed without being done. It stays in the history, and Undo or "Bring it back" opens it again.
+export const NOT_NEEDED = { state: 'dropped', close_rule: 'dropped' };
 export const MARK_NOT_DONE = { state: 'to do', close_rule: null, close_note: null };
 // put_off_on takes a due item off Today for this one day (it is back tomorrow).
 export const notNow = () => ({ state: 'later', plate_on: null, put_off_on: householdToday() });
@@ -402,6 +439,18 @@ export async function loadBatch(space, today) {
     .order('slot', { ascending: true }).limit(1);   // by name: evening, midday, morning, so the latest slot first
   if (error) throw error;
   return data && data.length ? data[0] : null;
+}
+
+// Tasks the calendar check gave another day today, and those taken back (docs/drafts/changing-day).
+export async function loadMoves() {
+  const { data, error } = await db.rpc('my_moves');
+  if (error) throw error;
+  return data;
+}
+export async function undoMove(id) {
+  const { data, error } = await db.rpc('undo_move', { p_id: id });
+  if (error) throw error;
+  return data;
 }
 
 // ---------- Drafts and approval (Stage 4c) ----------

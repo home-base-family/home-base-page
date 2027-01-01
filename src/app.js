@@ -24,12 +24,18 @@ import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe, tooS
 import { renderMore } from './more.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
-import { PHONE_KEY, SETTINGS_ON, REPEATS_ON } from './config.js';
+import { PHONE_KEY, SETTINGS_ON, REPEATS_ON, MOVES_ON } from './config.js';
 import { repeating, repeatChoices, repeatSaid, repeatRefusal, sampleRepeat, nextOwner, ownerChoices, giveSaid } from './repeats.js';
+import { movedNow, movesLine, movesChoices, withBack } from './moves.js';
 import { openSettings, renderSettings, clickSettings, submitSettings, resetSettings } from './settings.js';
 import { sampleSettings } from './sample-settings.js';
 import { phoneState, turnOn, turnOff, sendTest, forgetPhone } from './phone.js';
 import { renderChannels, newChannels, channelsTap, channelsInput, sampleChannels, sampleApi, CHANNEL_LOOKS } from './channels.js';
+import { DAY_ON, UNLOCK_ON, NOT_NEEDED_ON } from './config.js';
+import { waitBlock, answeredNo, clickUnlock, freedToday, rests, awaited, awaitedLines } from './unlock.js';
+import { sampleUnlock } from './sampleunlock.js';
+import { renderDay, clickDay, dayLine, dayDoor, weekBlock, moveButton, givenToday, noMinutes } from './day.js';
+import { sampleDay } from './sampleday.js';
 import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lists.js';
 import { renderPurchase } from './purchase.js';
 import { isStage6, openStage6, renderStage6, clickStage6, resetStage6, rereadStage6 } from './stage6.js';
@@ -58,6 +64,7 @@ const LOOKS = [
   { id: 'status', label: 'Something wrong' },
   { id: 'done', label: 'All done' },
   { id: 'empty', label: 'Nothing waiting' },
+  { id: 'moved', label: 'Tasks moved' },
   { id: 'loading', label: 'Loading' },
   { id: 'offline', label: 'Can’t reach' },
   { id: 'task', label: 'A task opened' },
@@ -103,6 +110,13 @@ const LOOKS = [
   { id: 'time', label: 'Your time' },
   { id: 'time-empty', label: 'Nothing timed' },
   { id: 'settings', label: 'Settings' },
+  { id: 'day-full', label: 'Too full a day' },
+  { id: 'day', label: 'What can wait' },
+  { id: 'day-errands', label: 'Move an errand' },
+  { id: 'day-task', label: 'Move a call' },
+  { id: 'unlock-task', label: 'Waits for an answer' },
+  { id: 'unlock-decision', label: 'Answer a decision' },
+  { id: 'unlock-freed', label: 'Answered' },
   { id: 'add', label: 'Add something' },
   { id: 'signin', label: 'Sign-in' },
   { id: 'signin-code', label: 'Sign-in code' },
@@ -131,6 +145,7 @@ const state = {
   today: '',                    // household date, YYYY-MM-DD
   backup: null,                 // backup_health (real only); null: not read, nothing shown
   batch: null,                  // today's stored batch for me (real only), or null
+  moves: null,                  // tasks the calendar check gave another day today (MOVES_ON), or null
   task: null,                   // { id, working, error }
   listWorking: '',              // item id whose Done box is saving
   add: null,                    // the Add sheet's state
@@ -144,6 +159,8 @@ const state = {
   chats: newChannels(),         // WhatsApp and texts under More
   sys: newSys(),                // System under More: every check, and what went wrong
   tg: newTg(),                  // Telegram under More: switch, links, a linking code
+  waits: [], unlockBusy: false, unlockLook: false,   // An answer unlocks: item_waits, a tap being saved, a sample look
+  day: null, dayBusy: false, dayLook: false,   // Choosing the day: my_day, a tap being saved, a sample look
   loadedAt: 0,
   signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
 };
@@ -342,7 +359,9 @@ function renderRoute() {
           drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf, reads: state.chats.data?.channels || null,
             open: isOpen(it) }),
           deciding: needsMe(state.drafts, it.id, me().id),
-          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), repeats: repeatsOn(), people: state.people, hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), repeats: repeatsOn(), people: state.people, move: dayOn() && it.owner_id === me().id ? moveButton(it, state.day, 'task', state.dayBusy || !!t.working) : '', hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+          waits: unlockOn() ? waitBlock({ item: it, items: state.items, waits: state.waits, meId: me().id, today, working: state.unlockBusy || state.dayBusy || !!t.working }) : '',
+          drop: !dropOn() || it.ask === true || it.charge === true ? '' : unlockOn() && it.owner_id === me().id && answeredNo(it, state.waits) ? 'wide' : 'quiet',
         }) + (closingOn(SAMPLE) ? closingBlock(it, state.cw.busy === `${it.id}:flip`) : ''),
       };
     }
@@ -370,8 +389,14 @@ function renderRoute() {
     }
     case 'motion': return { html: motionScreen(cwView(), { back: backLabel() }) };
     case 'closing': return { html: closingScreen(cwView(), { busy: state.cw.busy, error: state.cw.error, back: backLabel() }) };
-    case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking }) };
-    case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking }) };
+    case 'calls': return { html: renderCalls({ items: views.calls(), today, working: state.listWorking || state.dayBusy, dayOn: dayOn(), day: state.day }) };
+    case 'errands': return { html: renderErrands({ items: views.errands(), today, working: state.listWorking || state.dayBusy, dayOn: dayOn(), day: state.day }) };
+    case 'day': {
+      const byId = new Map(state.items.map((i) => [i.id, i]));
+      const plate = computeLists(views.mine(), today, SAMPLE ? null : state.batch, byId).plate.filter((i) => !rests(i, state.waits, today));
+      plate.push(...givenToday(views.mine(), state.day).filter((i) => !plate.some((p) => p.id === i.id)));
+      return { html: renderDay({ day: state.day, plate, byId, other: other(), back: backLabel(), working: state.dayBusy }) };
+    }
     case 'handed': return { html: renderHanded({ items: views.handed(), other: other(), today }) };
     case 'purchases': return {
       html: renderPurchases({ items: views.purchases(), today, withOptions: new Set(SAMPLE ? Object.keys(SAMPLE_OPTIONS) : []) }),
@@ -388,11 +413,18 @@ function renderRoute() {
     case 'time':
     case 'garden': return { html: renderStage6(r.name, { today, back: backLabel() }) };
     default: {
-      const batch = SAMPLE ? null : state.batch;
-      const lists = computeLists(views.mine(), today, batch, new Map(state.items.map((i) => [i.id, i])));
+      const batch = SAMPLE ? null : withBack(state.batch, state.moves, today);
+      const byId = new Map(state.items.map((i) => [i.id, i]));
+      const lists = computeLists(views.mine(), today, batch, byId);
+      lists.plate = lists.plate.filter((i) => !rests(i, state.waits, today));
+      if (unlockOn() && lists.fromBatch) lists.plate.push(...freedToday(views.mine(), state.waits, today).filter((i) => !lists.plate.some((p) => p.id === i.id)));
+      if (dayOn() && lists.fromBatch) lists.plate.push(...givenToday(views.mine(), state.day).filter((i) => !lists.plate.some((p) => p.id === i.id)).map((i) => ({ ...i, overdue: isOpen(i) && !!i.due_on && i.due_on < today })));
       return renderToday({
+        under: state.chip ? '' : (unlockOn() ? awaitedLines(awaited(state.items, state.waits, me().id, today)) : '')
+          + (dayOn() ? dayDoor(state.day, noMinutes(state.day) && unsetHint.on(today)) + weekBlock(state.day, state.dayBusy) : ''),
         person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
-        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : '') : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || statusLine('', batch)))), now: new Date(),
+        status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : dayLineNow()) : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || dayLineNow() || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || dayLineNow() || statusLine('', batch)))), now: new Date(),
+        moves: state.moves?.today === today && !['loading', 'offline'].includes(state.look) ? movesLine(movedNow(state.moves, byId), today) : '',
         ready: SAMPLE || state.look === 'offline' ? '' : readyLine(ready()),   // a line of its own: no warning may hide it
       });
     }
@@ -407,7 +439,8 @@ function renderPanes() {
   let list = null;
   if (opened) {
     const { stack } = state;
-    state.route = stack[stack.length - 1]; state.stack = stack.slice(0, -1);   // so its Back names the screen before it, not itself
+    const left = leftStep();
+    state.route = stack[left]; state.stack = stack.slice(0, left);   // so its Back names the screen before it, not itself
     try { list = renderRoute(); } finally { state.route = here; state.stack = stack; }
   } else {
     list = renderRoute();
@@ -416,6 +449,9 @@ function renderPanes() {
     : `<div class="pane-empty">${medallion({ height: 64 })}<p>Choose something on the left<br>to see it here.</p></div>`;
   return { status: list.status, ready: list.ready, html: `<div class="panes"><div class="pane-list" id="pane-list">${list.html}</div><section class="pane-detail" id="pane-detail" aria-label="Opened">${detail}</section></div>` };
 }
+// Which step of the stack is on the left: the last list. A task opened from another task (one that waits, and its
+// decision) takes the right side, so the list stays and no two tasks are ever drawn at once.
+const leftStep = () => { let n = state.stack.length - 1; while (n > 0 && state.stack[n].name === 'task') n -= 1; return n; };
 let paneShows = '';   // what the right side showed when it was last drawn
 // Light the row on the left that is open on the right.
 function markOpen() {
@@ -595,7 +631,62 @@ const settingsCtx = {
   source: () => import('./data-settings.js'),
   plainError: stage6Ctx.plainError,
   areasChanged: stage6Ctx.itemsChanged,   // the items and areas are read again
+  saved: () => { if (DAY_ON && !SAMPLE) refreshDay(); },   // other minutes: the day may fit now, or not any more
 };
+// What "an answer unlocks" needs from here.
+const unlockOn = () => UNLOCK_ON || state.unlockLook;
+const unlockCtx = {
+  who: () => me()?.id,
+  item: () => item(state.route.id), items: () => state.items, waits: () => state.waits,
+  source: async () => (SAMPLE ? state.unlockSample : api.unlockSource),
+  busy: (on) => { if (on && (state.unlockBusy || state.dayBusy || state.listWorking || state.task?.working)) return false; state.unlockBusy = on; render(); return true; },
+  toast, plainError: (err) => (api ? api.plainError(err, 'change') : 'That change was not saved. Try again.'),
+  answered: (id) => tellEmail(id, true),   // a Yes or a No closes the decision, and an email still waiting on it ends
+  // What one tap frees is another task, so everything is read again.
+  reload: async () => { edits += 1; if (SAMPLE) state.waits = state.unlockSample.waits(); else await loadAll({ quiet: true }); },
+};
+
+// What Choosing the day needs from here.
+const dayOn = () => DAY_ON || state.dayLook;
+const dropOn = () => NOT_NEEDED_ON || state.dayLook || state.unlockLook;
+const dayLineNow = () => (dayOn() ? dayLine(state.day) : '');
+const dayCtx = {
+  who: () => me()?.id,
+  today: () => state.today, day: () => state.day, setDay: (d) => { edits += 1; dayNo += 1; state.day = d; }, item, other,
+  putItem: (i) => { state.items = state.items.map((x) => (x.id === i.id ? i : x)); },
+  source: async () => (SAMPLE ? state.daySample : api.daySource),
+  later: (id) => laterFromDay(id), dropOn: () => dropOn(), drop: (id) => laterFromDay(id, 'drop'),
+  busy: (on) => { if (on && (state.dayBusy || state.listWorking)) return false; state.dayBusy = on; render(); return true; },
+  toast, plainError: (err) => (api ? api.plainError(err, 'change') : 'That change was not saved. Try again.'),
+  reload: () => { if (!SAMPLE) loadAll({ quiet: true }); },
+};
+let dayNo = 0;   // a total asked for before a choice was saved never replaces the newer one
+async function refreshDay() {
+  const no = dayNo += 1; const who = me()?.id;
+  const d = await api.myDay().catch(() => null);
+  if (d && no === dayNo && me()?.id === who && !state.dayBusy) { state.day = d; render(); }
+}
+async function laterFromDay(id, kind = 'later') {
+  if (!dayCtx.busy(true)) return;
+  const who = me()?.id;   // as in clickDay: what comes back to the other parent on this phone belongs to nobody
+  try {
+    const before = item(id);
+    const after = await applyChange(id, kind, kind === 'drop');
+    if (me()?.id !== who) return;
+    if (kind === 'drop') toast(CHANGES.drop.saved(), 'ok', () => undoSwipe(id, before, after));
+    if (SAMPLE) state.day = { ...state.day, choices: state.day.choices.filter((c) => c.item_id !== id) };
+    else {
+      const d = await api.myDay().catch(() => state.day);   // saved either way
+      if (me()?.id !== who) return;
+      state.day = d;
+    }
+  } catch (err) {
+    if (me()?.id !== who) return;
+    if (err.kind === 'changed') { dayCtx.busy(false); await changedMeanwhile(); return; }
+    toast(dayCtx.plainError(err), 'error');
+  }
+  dayCtx.busy(false);
+}
 const questionsCtx = { render, toast, areas: () => state.areas, source: () => import('./questions-data.js'), plainError: stage6Ctx.plainError };
 
 function scrollTop() { document.getElementById('scroll').scrollTo({ top: 0 }); }
@@ -641,6 +732,7 @@ function openTab(tab) {
 // ---------- Sample ----------
 
 function loadSample() {
+  state.moves = null;
   state.today = localDate(new Date());
   state.person = SAMPLE_PERSON;
   state.people = SAMPLE_PEOPLE;
@@ -674,7 +766,23 @@ function applySampleLook(look) {
   state.stack = [];
   state.task = null;
   state.look = 'today';
+  state.unlockLook = look.startsWith('unlock'); state.waits = []; state.unlockBusy = false;
+  if (state.unlockLook) {
+    state.unlockSample = sampleUnlock({ today: state.today, look, get: item, set: (id, p) => { state.items = state.items.map((i) => (i.id === id ? { ...i, ...p } : i)); } });
+    state.waits = state.unlockSample.waits();
+  }
+  state.dayLook = look.startsWith('day'); state.day = null; state.dayBusy = false;
+  if (state.dayLook) {
+    state.daySample = sampleDay({ today: state.today, items: () => state.items, me: SAMPLE_PERSON, other: other() });
+    state.day = state.daySample.day();
+  }
   const routes = {
+    day: ['today', [{ name: 'today' }], { name: 'day' }],
+    'day-errands': ['more', [{ name: 'more' }], { name: 'errands' }],
+    'day-task': ['today', [{ name: 'today' }], { name: 'task', id: 's6' }],
+    'unlock-task': ['today', [{ name: 'today' }], { name: 'task', id: 's8' }],
+    'unlock-freed': ['today', [{ name: 'today' }], { name: 'task', id: 's8' }],
+    'unlock-decision': ['today', [{ name: 'today' }], { name: 'task', id: 's4' }],
     task: ['today', [{ name: 'today' }], { name: 'task', id: 's1' }],
     'task-done': ['today', [{ name: 'today' }], { name: 'task', id: 's7' }],
     ...Object.fromEntries(DRAFT_LOOKS.map(([id]) => [id, ['today', [{ name: 'today' }], { name: 'task', id: 's2' }]])),
@@ -739,7 +847,12 @@ function applySampleLook(look) {
     state.tab = 'today';
     state.route = { name: 'today' };
     if (look === 'add') state.add = newAddState(state.person);
-    else state.look = look;
+    else state.look = look === 'day-full' ? 'today' : look;
+    if (look === 'moved') {   // made up: two ordinary tasks that the calendar check gave another day
+      const day2 = (n) => localDate(new Date(Date.now() + n * 86400000));
+      state.moves = { today: state.today, back: [], moved: [{ id: 1, item_id: 's8', to: day2(1) }, { id: 2, item_id: 's10', to: day2(1) }] };
+      state.items = state.items.map((i) => (['s8', 's10'].includes(i.id) ? { ...i, plate_on: day2(1) } : i));
+    }
   }
 }
 
@@ -792,9 +905,12 @@ async function loadAll({ quiet = false } = {}) {
       api.loadChannels().catch((e) => { notSure(e); return null; }),
     ]);
     const today = api.householdToday();
-    const [presses, batch] = await Promise.all([
+    const [presses, batch, myDay, waits, moves] = await Promise.all([
       api.loadPresses(person.space).catch(() => state.presses),
       api.loadBatch(person.space, today).catch((e) => { notSure(e); return state.batch && state.batch.batch_date === today ? state.batch : null; }),
+      DAY_ON ? api.myDay().catch((e) => { notSure(e); return state.day?.today === today ? state.day : null; }) : null,
+      UNLOCK_ON ? api.loadWaits().catch((e) => { notSure(e); return state.waits; }) : [],
+      MOVES_ON ? api.loadMoves().catch((e) => { notSure(e); return state.moves; }) : null,   // it is of one day: movesLine and withBack look at which
     ]);
     // A message that may have been sent, on a task closed too long ago to be in the list: Today's line must be able to open it.
     const lost = [...new Set((drafts || []).filter((d) => ['sending', 'maybe sent'].includes(d.state) && !items.some((i) => i.id === d.item_id)).map((d) => d.item_id))];
@@ -808,7 +924,7 @@ async function loadAll({ quiet = false } = {}) {
     if (pause) Object.assign(state.tg, pause);
     if (health || !quiet) state.sys.health = health;   // a quiet read that failed keeps what was known (each check says when)
     if (!state.chats.working) state.chats.data = chats || (quiet ? state.chats.data : null);
-    Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, today, loadedAt: Date.now() });
+    Object.assign(state, { person, people, areas, items, cards, backup, presses, batch, day: myDay, waits, moves, today, loadedAt: Date.now() });
     keepThreadInputs();
     setDrafts(drafts);
     if (!SAMPLE && Date.now() - triedStuck >= STUCK_AGAIN_MS) { triedStuck = Date.now(); setTimeout(sendStuck, 0); }
@@ -917,12 +1033,13 @@ function wipe() {
   place.id = ''; place.at = 0; place.key = null; place.depth = 0; place.openers.clear();   // the kept place is this parent's: the next one starts with none
   resetStage6(); resetQuestions(); resetSettings();
   resetTime();
+  dayNo += 1;   // a total still on its way is told to nobody
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
   document.getElementById('screen').innerHTML = '';
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
-    person: null, people: [], areas: [], items: [], backup: null, batch: null, task: null, listWorking: '', add: null,
-    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), loadedAt: 0,
+    person: null, people: [], areas: [], items: [], backup: null, batch: null, moves: null, task: null, listWorking: '', add: null,
+    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), day: null, dayBusy: false, waits: [], unlockBusy: false, loadedAt: 0,
     cw: { busy: '', error: '' }, sent: [], reviewWaits: 0,
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
@@ -956,6 +1073,7 @@ function sameAdd(a, row) {
 
 const CHANGES = {
   done: { patch: () => (api ? api.MARK_DONE : { state: 'done' }), saved: (i) => `Done at ${timeOf(i.closed_at)}.` },
+  drop: { patch: () => (api ? api.NOT_NEEDED : { state: 'dropped' }), saved: () => 'Closed as not needed.' },
   reopen: { patch: () => (api ? api.MARK_NOT_DONE : { state: 'to do' }), saved: () => 'Back on your list.' },
   later: { patch: () => (api ? api.notNow() : { state: 'later', plate_on: null, put_off_on: state.today }),
     saved: (i) => (i.due_on ? `Moved to later. Back on Today: ${i.due_on <= i.put_off_on ? 'tomorrow' : day(i.due_on, i.put_off_on).replace('Tomorrow', 'tomorrow')}.`
@@ -970,7 +1088,7 @@ async function applyChange(id, kind, quiet = false) {
   if (SAMPLE) {
     await new Promise((r) => setTimeout(r, 500));
     const p = CHANGES[kind].patch();
-    const closing = p.state === 'done';
+    const closing = p.state === 'done' || p.state === 'dropped';
     updated = { ...it, ...p, closed_at: closing ? new Date().toISOString() : null, closer: closing ? me().name : '' };
   } else {
     updated = await api.changeItem(id, CHANGES[kind].patch(), it);
@@ -979,8 +1097,10 @@ async function applyChange(id, kind, quiet = false) {
   edits += 1; unclear.delete(id);
   state.items = state.items.map((i) => (i.id === id ? updated : i));
   openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
+  if (DAY_ON && !SAMPLE) refreshDay();   // done, reopened or put off: the day's total has changed
   if (!quiet) toast(CHANGES[kind].saved(updated));
-  if (kind === 'done' || kind === 'reopen') tellEmail(id, kind === 'done');
+  if (kind !== 'later') tellEmail(id, kind !== 'reopen');
+  if (kind !== 'later') waitsChanged(id);
   if (!SAMPLE && api.householdToday() !== state.today) loadAll({ quiet: true });   // open since yesterday: the lists are for the wrong day
   return updated;
 }
@@ -1010,6 +1130,8 @@ async function closingTap(kind, id) {
     if ('state' in patch) openTime(updated, stage6Ctx);   // as with Done anywhere else
     const said = closingSaid(kind, updated);
     if (said) toast(said);
+    if (DAY_ON && !SAMPLE && 'state' in patch) refreshDay();   // as in applyChange: the day's total has changed
+    if (UNLOCK_ON && !SAMPLE && 'state' in patch) waitsChanged(id);   // and what waited
     if ('state' in patch) tellEmail(id, kind !== 'reopen');
   } catch (err) {
     if (err?.kind === 'changed') {
@@ -1077,6 +1199,10 @@ function saysWaiting(n) {
 }
 function lookAgainNow() { unsure += 1; if (state.screen === 'app' && me()?.id && !typing() && !state.add) loadAll({ quiet: true }); }
 const typing = () => !!document.activeElement?.matches('input, textarea');
+// Done, reopened or its Undo: what waited on this one has changed too, so everything is read again.
+function waitsChanged(id) {
+  if (UNLOCK_ON && !SAMPLE && state.waits.some((w) => w.waits_on === id || w.item_id === id)) loadAll({ quiet: true });
+}
 
 const CHANGED = 'This one had already changed. Here is how it stands now.';
 // Changed on another phone since this screen was drawn: nothing was saved, so read it again and say so.
@@ -1092,6 +1218,10 @@ async function changedMeanwhile() {
 const swipeHint = { key: 'hb-swipe-hint-seen', mem: false,
   seen() { if (this.mem) return true; try { return localStorage.getItem(this.key) === '1'; } catch { return false; } },
   done() { this.mem = true; try { localStorage.setItem(this.key, '1'); } catch { /* private mode */ } } };
+
+// Said on one day only, the first it is true: no minutes are set. Only that date is kept on the phone.
+const unsetHint = { key: 'hb-minutes-unset-said', mem: '',
+  on(today) { let d = this.mem; try { d = localStorage.getItem(this.key) || d; if (!d) localStorage.setItem(this.key, today); } catch { /* private mode */ } this.mem = d || today; return this.mem === today; } };
 
 // The symbol beside a Today card: the same choices as a swipe, in a small sheet.
 function symbolChoices(id, from) {
@@ -1109,6 +1239,35 @@ function symbolChoices(id, from) {
   } });
 }
 
+// The line about tasks the calendar check moved: which ones, and each can come back to today.
+function chooseMoved(from) {
+  if (state.listWorking) { stillSaving(''); return; }
+  const byId = new Map(state.items.map((i) => [i.id, i]));
+  openChoices({ title: 'Moved because your day got fuller', rows: movesChoices(movedNow(state.moves, byId), byId, state.today), from, onPick: (id) => bringBack(Number(id)) });
+}
+async function bringBack(id) {
+  const m = (state.moves?.moved || []).find((x) => x.id === id);
+  if (!m || state.listWorking) { if (m) stillSaving(m.item_id); return; }
+  const who = me()?.id; const itemId = m.item_id;
+  state.listWorking = itemId;
+  render();
+  try {
+    const moves = SAMPLE ? { ...state.moves, moved: state.moves.moved.filter((x) => x.id !== id), back: [...state.moves.back, itemId] } : await api.undoMove(id);
+    if (me()?.id !== who) return;   // signed out meanwhile
+    edits += 1;
+    state.moves = moves;
+    state.items = state.items.map((i) => (i.id === itemId ? { ...i, plate_on: moves.today } : i));
+    toast('Back on today.');
+  } catch (err) {
+    if (me()?.id !== who) return;
+    if (err.code === '23514') { state.listWorking = ''; await loadAll({ quiet: true }); render(); toast(LEFT_ALONE, 'error'); return; }
+    notSure(err); toast(api.plainError(err, 'change'), 'error', () => bringBack(id));   // the same tap again is safe
+  }
+  state.listWorking = '';
+  render();
+  if (document.activeElement === document.body) (document.getElementById('today-moves') || document.getElementById(`today-card-${itemId}`))?.focus({ preventScroll: true });
+}
+
 const LEFT_ALONE = 'It has changed since then, so it was left as it is.';
 // Undo waits for a change that is still saving, then puts back what the swipe changed, only if the item is still as the
 // swipe left it: with the same owner, and not changed by the other phone, a run or another tap.
@@ -1119,7 +1278,7 @@ async function undoSwipe(id, before, after) {
   if (state.screen !== 'app' || me()?.id !== who) return;   // signed out meanwhile
   const now = item(id);
   if (!now || ['state', 'closed_at', 'put_off_on', 'plate_on', 'owner_id'].some((k) => (now[k] ?? null) !== (after[k] ?? null))) { toast(LEFT_ALONE, 'error'); return; }
-  const wasDone = after.state === 'done';
+  const wasDone = after.state === 'done' || after.state === 'dropped';
   state.listWorking = id;
   render();
   try {
@@ -1129,7 +1288,8 @@ async function undoSwipe(id, before, after) {
     state.items = state.items.map((i) => (i.id === id ? back : i));
     if (wasDone) openTime(back, stage6Ctx);
     toast(wasDone ? 'Back on your list.' : 'Back on today.');
-    if (!wasDone && typeof DAY_ON !== 'undefined' && DAY_ON && !SAMPLE) refreshDay();   // it counts for today again (only where "choosing the day" is joined in)
+    if (DAY_ON && !SAMPLE) refreshDay();   // it counts for today again
+    if (wasDone) waitsChanged(id);
   } catch (err) {
     if (err.kind === 'changed') { state.listWorking = ''; await changedMeanwhile(); return; }   // changed elsewhere meanwhile: read it again and say so
     // The first Undo went with its message, so this one brings its own.
@@ -1172,9 +1332,11 @@ async function changeTask(kind) {
   state.task = { working: kind, error: '' };
   render();
   try {
-    await applyChange(id, kind);
+    const before = item(id);
+    const after = await applyChange(id, kind, kind === 'drop');
+    if (kind === 'drop') toast(CHANGES.drop.saved(), 'ok', () => undoSwipe(id, before, after));
     if (here()) state.task = null;
-    if (kind === 'later' && here()) { back(); return; }
+    if ((kind === 'later' || kind === 'drop') && here()) { back(); return; }
   } catch (err) {
     if (err.kind === 'changed') { if (here()) state.task = null; await changedMeanwhile(); return; }
     if (me()?.id !== who) return;
@@ -1805,9 +1967,11 @@ function onClick(e) {
   const d = b.dataset;
   // Two panes: a press in the list on the left acts on the list. Step back to it first, without drawing,
   // so "open this one instead", Back and the filters all mean what they mean on a phone. Today's three
-  // filter buttons only change which cards show, so they leave the right side as it is.
-  if (panesOn() && state.stack.length && b.closest('#pane-list') && !b.id.startsWith('today-chip-') && !d.sym) {
-    state.route = state.stack.pop();
+  // filter buttons only change which cards show, and the day's own buttons (the week's question, move this) only the list,
+  // so they leave the right side as it is.
+  if (panesOn() && state.stack.length && b.closest('#pane-list') && !b.id.startsWith('today-chip-') && !d.sym && !d.day) {
+    const left = leftStep();
+    state.route = state.stack[left]; state.stack = state.stack.slice(0, left);
     state.task = null;
   }
 
@@ -1846,6 +2010,8 @@ function onClick(e) {
 
   if (d.cw) { closingTap(d.cw, d.cwItem); return; }
   if (channelsTap(state.chats, b, channelTools(state.chats))) return;
+  if (d.unlock) { clickUnlock(d.unlock, b, unlockCtx); return; }
+  if (d.day) { clickDay({ day: d.day, id: d.id, on: d.on }, b, dayCtx); return; }
   if (d.time) { clickTime(d, stage6Ctx); return; }
   if (d.set) { clickSettings(d, settingsCtx); return; }
   if (d.q) { clickQuestions(d, questionsCtx); return; }
@@ -1882,6 +2048,8 @@ function onClick(e) {
     case 'task-later': changeTask('later'); return;
     case 'task-repeats': chooseRepeat(b); return;
     case 'task-next-owner': chooseNextOwner(b); return;
+    case 'task-drop': changeTask('drop'); return;
+    case 'task-bring-back': changeTask('reopen'); return;
     case 'task-options': go({ name: 'purchase', id: state.route.id }); return;
     case 'purchase-approve':
       toast('Approving an option comes with Claude’s runs. Nothing was ordered.');
@@ -1908,10 +2076,12 @@ function onClick(e) {
     case 'status-line':
       if (staleLine()) { loadAll({ quiet: true }); return; }
       if (!SAMPLE && draftLine(state.drafts, me().id, state.items, state.today)) { goFromToday({ name: 'task', id: (maybeSent(state.drafts, me().id)[0] || stuck(state.drafts, me().id)[0] || toSendByHand(state.drafts, me().id, state.items, state.today)[0]).item_id }); return; }
+      if (dayLineNow() && document.getElementById('status-line').textContent === dayLineNow()) { goFromToday({ name: 'day' }); return; }
       if (SAMPLE || systemLine(state.sys.health)) { goFromToday({ name: 'system' }); return; }
       if (!state.sys.health && !backupLine(state.backup) && (pausedLine(state.tg) || telegramLine(state.tg.out))) { goFromToday({ name: 'telegram' }); return; }
       toast(statusDetail(backupLine(state.backup), backupDetail(state.backup), state.batch), 'error');
       return;
+    case 'today-moves': chooseMoved(b); return;
     case 'today-try-again':
       if (SAMPLE) {
         b.disabled = true;

@@ -6,6 +6,7 @@ import { emptyOrnament } from './ornaments/empty.js';
 import { callInfo, telHref } from './callinfo.js';
 import { listRow } from './areas.js';
 import { esc, header, quietState, shortDay, isOverdue } from './ui.js';
+import { moveButton, setFor } from './day.js';
 
 function doneBox(item, working) {
   const done = item.state === 'done';
@@ -21,7 +22,7 @@ function line(label, value) {
   return value ? `<p class="kv"><span class="kv-label">${label}</span> ${esc(value)}</p>` : '';
 }
 
-function callCard(item, today, working) {
+function callCard(item, today, working, dayOn, day) {
   const c = callInfo(item);
   const done = item.state === 'done';
   const who = c.who || item.title;
@@ -35,14 +36,16 @@ function callCard(item, today, working) {
       ${line('Best:', c.best)}
       ${c.say ? `<p class="kv-block"><span class="kv-label">What to say:</span><br>${esc(c.say)}</p>` : ''}
       ${c.notes ? `<p class="lc-notes">${esc(c.notes)}</p>` : ''}
+      ${dayOn ? setFor(item, today) : ''}
       <div class="lc-foot">
         ${doneBox(item, working === item.id)}
+        ${dayOn ? moveButton(item, day, 'list', !!working) : ''}
         ${c.number ? `<a class="call-btn" id="call-dial-${esc(item.id)}" href="${telHref(c.number)}" aria-label="Call ${esc(who)}">${icon('phone', { size: 22 })}</a>` : ''}
       </div>
     </article>`;
 }
 
-function errandCard(item, today, working) {
+function errandCard(item, today, working, dayOn, day) {
   const c = callInfo(item);
   const done = item.state === 'done';
   const maps = c.where ? `https://maps.apple.com/?q=${encodeURIComponent(c.where)}` : '';
@@ -56,8 +59,10 @@ function errandCard(item, today, working) {
       ${line('Bring:', c.bring)}
       ${c.notes ? `<p class="lc-notes">${esc(c.notes)}</p>` : ''}
       ${!c.where && !c.hours && !c.bring && !c.notes ? '<p class="lc-missing">No details saved yet.</p>' : ''}
+      ${dayOn ? setFor(item, today) : ''}
       <div class="lc-foot">
         ${doneBox(item, working === item.id)}
+        ${dayOn ? moveButton(item, day, 'list', !!working) : ''}
         ${maps ? `<a class="call-btn" id="errand-map-${esc(item.id)}" href="${maps}" target="_blank" rel="noopener" aria-label="Directions to ${esc(c.where)}">${icon('map', { size: 22 })}</a>` : ''}
       </div>
     </article>`;
@@ -69,17 +74,17 @@ function order(items) {
     || (a.due_on || a.next_check_on || '9').localeCompare(b.due_on || b.next_check_on || '9'));
 }
 
-export function renderCalls({ items, today, working }) {
+export function renderCalls({ items, today, working, dayOn = false, day = null }) {
   const body = items.length
-    ? order(items).map((i) => callCard(i, today, working)).join('')
+    ? order(items).map((i) => callCard(i, today, working, dayOn, day)).join('')
     : quietState(emptyOrnament(), 'No calls to make right&nbsp;now.');
   return `${header({ id: 'calls', title: 'Calls', sub: 'Everything you need is on each card.', back: 'More' })}
     <div class="list-cards">${body}</div>`;
 }
 
-export function renderErrands({ items, today, working }) {
+export function renderErrands({ items, today, working, dayOn = false, day = null }) {
   const body = items.length
-    ? order(items).map((i) => errandCard(i, today, working)).join('')
+    ? order(items).map((i) => errandCard(i, today, working, dayOn, day)).join('')
     : quietState(emptyOrnament(), 'No errands right&nbsp;now.');
   return `${header({ id: 'errands', title: 'Errands', sub: 'What to bring and where, on each card.', back: 'More' })}
     <div class="list-cards">${body}</div>`;

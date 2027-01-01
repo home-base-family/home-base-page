@@ -1,0 +1,7 @@
+/* An answer unlocks what waited on it (unlock.js). Placement only; colours, sizes and buttons are the app's own. */
+.unlock { margin-top: 20px; }
+.unlock h2 { margin: 0 0 4px; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-xl); }
+.unlock p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.unlock-link { padding-left: 0; padding-right: 0; text-align: left; white-space: normal; }
+.unlock-who { display: block; color: var(--ink-soft); font-size: var(--fs-xs); }
+.unlock-answer { display: flex; gap: 12px; margin-top: 8px; }

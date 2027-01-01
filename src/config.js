@@ -14,4 +14,12 @@ export const AREAS_ON = false;
 export const BUZZ_ON = true;
 // Tasks that repeat: the line on a task's screen. Off until docs/drafts/repeating-tasks/repeats.sql is live (without it no list can be read).
 export const REPEATS_ON = true;
+// Choosing the day (page/src/day.js). Off until its database part is live: with it on, the page reads items.back_on.
+export const DAY_ON = true;
+// An answer unlocks what waited on it (page/src/unlock.js). Off until its database part is live: with it on, the page reads item_waits.
+export const UNLOCK_ON = true;
+// "Not needed" on a task and in "What can wait?": closes it as dropped, with Undo. It needs no database part. Off until a parent's yes.
+export const NOT_NEEDED_ON = false;
+// A day that changes when life does: the line on Today about tasks the calendar check moved. Needs day_moves.sql live.
+export const MOVES_ON = true;
 export const HOUSEHOLD_TZ = 'America/New_York';

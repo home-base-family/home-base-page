@@ -19,7 +19,7 @@ export const STATE_LABEL = {
   'dropped': 'Dropped',
 };
 
-export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '', repeats = false, people = [] }) {
+export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '', repeats = false, people = [], move = '', waits = '', drop = '' }) {
   const open = item.state !== 'done' && item.state !== 'dropped';
   const overdue = open && item.due_on && item.due_on < today;
   // An item in Later that is due again is back on Today, and can be put off again.
@@ -56,18 +56,28 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
       <button class="btn-secondary btn-wide" id="task-reopen" type="button" ${working ? 'disabled' : ''}>
         ${working === 'reopen' ? 'Saving' : 'Mark not done'}</button>`;
   } else if (item.state === 'dropped') {
-    actions = `<p class="quiet-line">This was dropped. It stays in the history.</p>`;
+    actions = !drop ? `<p class="quiet-line">This was dropped. It stays in the history.</p>` : `
+      <p class="quiet-line" id="task-dropped">Not needed${item.closer ? `, said ${esc(item.closer)}` : ''}. It stays in the history.</p>
+      ${err}
+      <button class="btn-secondary btn-wide" id="task-bring-back" type="button" ${working ? 'disabled' : ''}>
+        ${working === 'reopen' ? 'Saving' : 'Bring it back'}</button>`;
   } else {
     actions = `
       ${dial}${buy}${time}
       ${err}
       <button class="${deciding ? 'btn-secondary' : 'btn-primary'} btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
-        ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>
+        ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>${drop === 'wide' ? `
+      <button class="btn-secondary btn-wide" id="task-drop" type="button" ${working ? 'disabled' : ''}>
+        ${working === 'drop' ? 'Saving' : 'Not needed'}</button>` : ''}
       ${inLater ? '' : `
       <div class="task-more">
         <button class="btn-text" id="task-later" type="button" ${working ? 'disabled' : ''}>
           ${working === 'later' ? 'Saving' : 'Not now, move to later'}</button>
-      </div>`}`;
+      </div>`}${move ? `<div class="task-more">${move}</div>` : ''}${drop === 'quiet' ? `
+      <div class="task-more">
+        <button class="btn-text" id="task-drop" type="button" ${working ? 'disabled' : ''}>
+          ${working === 'drop' ? 'Saving' : 'Not needed'}</button>
+      </div>` : ''}`;
   }
 
   return `
@@ -78,7 +88,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
       <div class="divider">${divider()}</div>
       ${drafts}
       <dl class="facts">${facts}</dl>
-      ${notes}
+      ${notes}${waits}
       <div class="task-actions">${actions}</div>
     </div>`;
 }

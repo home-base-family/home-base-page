@@ -159,7 +159,7 @@ async function change(ctx, at, run, said, undo = null, areasToo = false) {
   ctx.render();
   try {
     const mine = await run();
-    if (areasToo) { now.areas = await source.loadAllAreas(); ctx.areasChanged(); } else now.mine = mine;
+    if (areasToo) { now.areas = await source.loadAllAreas(); ctx.areasChanged(); } else { now.mine = mine; ctx.saved?.(); }
     if (s === now) { shut(); now.said = { at, text: said, undo }; }
   } catch (err) {
     now.error = refusal(err, ctx); now.errorAt = at;
