@@ -40,10 +40,11 @@ import { renderCalls, renderErrands, renderHanded, renderPurchases } from './lis
 import { renderPurchase } from './purchase.js';
 import { isStage6, openStage6, renderStage6, clickStage6, resetStage6, rereadStage6 } from './stage6.js';
 import { openQuestions, renderQuestions, clickQuestions, resetQuestions, sampleQuestions } from './questions.js';
-import { TIME_ON, openTime, clickTime, timeBlock, resetTime } from './time.js';
 import { closingOn, closingAsks, closingScreen, closingBlock, closingPatch, closingSaid, motionScreen, motionTotal } from './closing/link.js';
 import { closingSample } from './closing/sample.js';
 import { sampleStage6 } from './sample6.js';
+import { GARDEN_GAME, openGardenGame, shutGardenGame } from './gardengame.js';
+import { blocksBlock, clickBlock, resetBlocks } from './blocks.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
 import { isOpen, day } from './ui.js';
 import {
@@ -359,7 +360,8 @@ function renderRoute() {
           drafts: renderDrafts({ drafts: draftsOf(state.drafts, it.id), uis: state.dr, meId: me().id, timeOf: whenOf, reads: state.chats.data?.channels || null,
             open: isOpen(it) }),
           deciding: needsMe(state.drafts, it.id, me().id),
-          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), time: timeBlock(it, timeOf), repeats: repeatsOn(), people: state.people, move: dayOn() && it.owner_id === me().id ? moveButton(it, state.day, 'task', state.dayBusy || !!t.working) : '', hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+          doneAt: it.closed_at ? timeOf(it.closed_at) : '', back: backLabel(), repeats: repeatsOn(), people: state.people, move: dayOn() && it.owner_id === me().id ? moveButton(it, state.day, 'task', state.dayBusy || !!t.working) : '', hasOptions: SAMPLE && !!SAMPLE_OPTIONS[it.id],
+          blocks: blocksBlock(it, { mine: it.owner_id === me().id, source: blockSource }),
           waits: unlockOn() ? waitBlock({ item: it, items: state.items, waits: state.waits, meId: me().id, today, working: state.unlockBusy || state.dayBusy || !!t.working }) : '',
           drop: !dropOn() || it.ask === true || it.charge === true ? '' : unlockOn() && it.owner_id === me().id && answeredNo(it, state.waits) ? 'wide' : 'quiet',
         }) + (closingOn(SAMPLE) ? closingBlock(it, state.cw.busy === `${it.id}:flip`) : ''),
@@ -385,7 +387,7 @@ function renderRoute() {
         review: state.reviewWaits || null,   // gone when all is answered
         motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
       };
-      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, channels: SAMPLE || !!state.chats.data }) };
+      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, channels: SAMPLE || !!state.chats.data }) };
     }
     case 'motion': return { html: motionScreen(cwView(), { back: backLabel() }) };
     case 'closing': return { html: closingScreen(cwView(), { busy: state.cw.busy, error: state.cw.error, back: backLabel() }) };
@@ -614,11 +616,15 @@ function currentLook() {
 
 // ---------- Navigation ----------
 
+// A long task's blocks: the database's, or made up in the sample.
+const sampleBlocks = {};
+const blockSource = SAMPLE ? async () => ({ blocksOf: async (id) => ({ blocks: Math.min(8, Math.round((item(id).usual_minutes + 10) / 25)), finished: sampleBlocks[id] || 0, stars: 2, back: !!sampleBlocks[id] }),
+  async block(id, undo) { sampleBlocks[id] = Math.max(0, (sampleBlocks[id] || 0) + (undo ? -1 : 1)); return this.blocksOf(id); } }) : () => import('./data6.js');
+
 // What the Stage 6 screens need from here.
 const stage6Ctx = {
   render, toast, noAnswer: (err) => !SAMPLE && api.noAnswer(err),
   source: () => import('./data6.js'),
-  timeOn: () => TIME_ON || (SAMPLE && /^(task-(timing|asked)|time)/.test(state.s6look)),
   isMine: (i) => i.owner_id === me().id,
   isToday: (iso) => dateOf(iso) === state.today,
   plainError: (err, during) => (api ? api.plainError(err, during) : 'That change was not saved. Try again.'),
@@ -698,7 +704,6 @@ function go(route) {
   state.task = null;
   if (route.name === 'system' && !SAMPLE) loadPhone();
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
-  if (route.name === 'task') openTime(item(route.id), stage6Ctx);
   if (route.name === 'telegram-areas') openQuestions(questionsCtx);
   else if (route.name === 'settings') openSettings(settingsCtx);
   else if (isStage6(route.name)) openStage6(route.name, stage6Ctx); else render();
@@ -753,7 +758,6 @@ function loadSample() {
   state.chatsLook = 'channels';
   state.s6look = '';
   resetStage6(sampleStage6('', state.today));
-  resetTime(sampleStage6('', state.today));
   resetSettings(sampleSettings());
   resetQuestions(sampleQuestions(''));
   state.screen = 'app';
@@ -836,7 +840,7 @@ function applySampleLook(look) {
     if (look.startsWith('draft')) { state.draftLook = look; setDrafts(sampleDrafts(look)); }
     if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
     if (route.name === 'settings') openSettings(settingsCtx);
-    if (route.name === 'task') { state.s6look = look; resetTime(sampleStage6(look, state.today)); openTime(item(route.id), stage6Ctx); }
+    if (route.name === 'task') { state.s6look = look; }
     if (look === 'task-repeats') state.items = state.items.map((i) => (i.id === route.id ? { ...i, repeat: sampleRepeat('year', i, state.today) } : i));
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
@@ -872,7 +876,7 @@ let edits = 0;                  // changes saved from this page; a read that ove
 function forgetTyped() {
   Object.assign(state, { add: null, dr: {}, task: null, run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckText: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false } });
-  resetStage6(); resetQuestions(); resetTime(); newIds.clear(); unclear.clear(); state.listWorking = '';
+  resetStage6(); resetQuestions(); resetBlocks(); newIds.clear(); unclear.clear(); state.listWorking = '';
 }
 
 async function loadAll({ quiet = false } = {}) {
@@ -1029,10 +1033,10 @@ async function doSignOut(all = false) {
 // and when the sign-in ran out and the other parent signs in. A new screen that keeps something in memory clears it here.
 function wipe() {
   newIds.clear(); document.getElementById('toasts')?.replaceChildren();
+  shutGardenGame();   // the garden: its frame, what it drew, its timers, a seed half planted, and any call still on its way
   loadNo += 1;
   place.id = ''; place.at = 0; place.key = null; place.depth = 0; place.openers.clear();   // the kept place is this parent's: the next one starts with none
   resetStage6(); resetQuestions(); resetSettings();
-  resetTime();
   dayNo += 1;   // a total still on its way is told to nobody
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
   document.getElementById('screen').innerHTML = '';
@@ -1096,7 +1100,6 @@ async function applyChange(id, kind, quiet = false) {
   if (me()?.id !== who) return updated;   // signed out meanwhile: nothing is said to the next one on this phone
   edits += 1; unclear.delete(id);
   state.items = state.items.map((i) => (i.id === id ? updated : i));
-  openTime(updated, stage6Ctx);   // Done: notes the time, or asks once on the task's screen
   if (DAY_ON && !SAMPLE) refreshDay();   // done, reopened or put off: the day's total has changed
   if (!quiet) toast(CHANGES[kind].saved(updated));
   if (kind !== 'later') tellEmail(id, kind !== 'reopen');
@@ -1127,7 +1130,6 @@ async function closingTap(kind, id) {
     edits += 1; unclear.delete(id);
     state.items = state.items.map((i) => (i.id === id ? updated : i));
     state.cw = { busy: '', error: '' };
-    if ('state' in patch) openTime(updated, stage6Ctx);   // as with Done anywhere else
     const said = closingSaid(kind, updated);
     if (said) toast(said);
     if (DAY_ON && !SAMPLE && 'state' in patch) refreshDay();   // as in applyChange: the day's total has changed
@@ -1286,7 +1288,6 @@ async function undoSwipe(id, before, after) {
     if (me()?.id !== who) return;
     edits += 1;
     state.items = state.items.map((i) => (i.id === id ? back : i));
-    if (wasDone) openTime(back, stage6Ctx);
     toast(wasDone ? 'Back on your list.' : 'Back on today.');
     if (DAY_ON && !SAMPLE) refreshDay();   // it counts for today again
     if (wasDone) waitsChanged(id);
@@ -2012,14 +2013,15 @@ function onClick(e) {
   if (channelsTap(state.chats, b, channelTools(state.chats))) return;
   if (d.unlock) { clickUnlock(d.unlock, b, unlockCtx); return; }
   if (d.day) { clickDay({ day: d.day, id: d.id, on: d.on }, b, dayCtx); return; }
-  if (d.time) { clickTime(d, stage6Ctx); return; }
   if (d.set) { clickSettings(d, settingsCtx); return; }
   if (d.q) { clickQuestions(d, questionsCtx); return; }
+  if (d.block) { clickBlock(d.block, { source: blockSource, plainError: stage6Ctx.plainError }); return; }
   if (d.s6) { clickStage6(d, stage6Ctx); return; }
   if (d.back) { back(); return; }
   if (d.sym) { symbolChoices(d.sym, b); return; }
   if (d.item) { go({ name: 'task', id: d.item }); return; }
   if (d.area) { go({ name: 'area', area: d.area }); return; }
+  if (d.go === 'garden-game') { openGardenGame({ sample: SAMPLE, rpc: (name, args) => import('./data6.js').then((m) => m.gardenCall(name, args)) }); return; }
   if (d.go) { go({ name: d.go }); return; }
   if (d.whom !== undefined) { state.route = { ...state.route, whom: d.whom }; render(); return; }
   if (d.threadTab) {

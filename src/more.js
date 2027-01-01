@@ -17,7 +17,7 @@ function row({ id, iconName, label, count = null, go }) {
     </button></div>`;
 }
 
-export function renderMore({ person, other, counts, system = false, settings = false, channels = false }) {
+export function renderMore({ person, other, counts, system = false, settings = false, channels = false, gardenGame = false }) {
   return `${header({ id: 'more', title: 'More' })}
     <div class="menu-group">
       ${row({ id: 'calls', iconName: 'calls', label: 'Calls', count: counts.calls, go: 'calls' })}
@@ -31,6 +31,7 @@ export function renderMore({ person, other, counts, system = false, settings = f
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">
       ${GARDEN_ON ? row({ id: 'garden', iconName: 'star', label: 'Your garden', go: 'garden' }) : ''}
+      ${gardenGame ? row({ id: 'garden-game', iconName: 'star', label: 'The garden', go: 'garden-game' }) : ''}
       ${counts.closing != null ? row({ id: 'closing', iconName: 'tick', label: 'Did this happen?', count: counts.closing, go: 'closing' }) : ''}
       ${counts.motion != null ? row({ id: 'motion', iconName: 'threads', label: 'In motion', count: counts.motion, go: 'motion' }) : ''}
       ${row({ id: 'review', iconName: 'tick', label: 'Weekly review', count: counts.review ?? null, go: 'review' })}

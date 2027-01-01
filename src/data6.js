@@ -19,17 +19,19 @@ export const undoReview = (id) => rpc('review_undo', { p_id: id });
 export const lookAgainLater = (id, undo) => rpc('review_look_again', { p_id: id, p_undo: undo });
 export const countReview = () => rpc('review_count');
 export const loadGarden = () => rpc('garden_page');
-
-// ---------- The time record (part C, separate) ----------
-export async function timeStarted(id) {
-  const { data, error } = await db.from('time_entries').select('started_at, finished_at').eq('item_id', id).maybeSingle();
-  if (error) throw error;
-  return data && !data.finished_at ? data.started_at : null;
+// The garden game (gardengame.js): one of its eleven functions. A refusal comes back in the game's own plain words.
+export async function gardenCall(name, args) {
+  if (!/^garden_(page|water|water_all|plant|clear|buy_seed|buy_water|gift|count_day|set_list|set_away)$/.test(name)) throw new Error('Not a garden call.');
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw new Error(error.code === 'P0001' ? error.message : /Failed to fetch|NetworkError|Load failed/i.test(error.message || '') ? 'No connection. Try again in a moment.' : (error.message || 'That did not go through.'));
+  return data;
 }
-export const timeStart = async (id) => (await rpc('time_start', { p_item: id })).started_at;
-export const timeCancel = (id) => rpc('time_cancel', { p_item: id });
-export const timeDone = (id) => rpc('time_done', { p_item: id });
-export const timeAnswer = (id, size) => rpc('time_answer', { p_item: id, p_size: size });
+
+// A long task, block by block (blocks.js).
+export const blocksOf = (id) => rpc('garden_blocks_of', { p_item: id });
+export const block = (id, undo) => rpc('garden_block', { p_item: id, p_undo: undo });
+
+// ---------- Your time ----------
 export async function loadTime(which) {
   const now = householdToday().slice(0, 7);
   const [y, m] = now.split('-').map(Number);

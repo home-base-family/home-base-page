@@ -19,7 +19,7 @@ export const STATE_LABEL = {
   'dropped': 'Dropped',
 };
 
-export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, time = '', repeats = false, people = [], move = '', waits = '', drop = '' }) {
+export function renderTask({ item, today, working = '', error = '', doneAt = '', back = 'Today', hasOptions = false, drafts = '', deciding = false, repeats = false, people = [], move = '', waits = '', drop = '', blocks = '' }) {
   const open = item.state !== 'done' && item.state !== 'dropped';
   const overdue = open && item.due_on && item.due_on < today;
   // An item in Later that is due again is back on Today, and can be put off again.
@@ -51,7 +51,6 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
     actions = `
       <div class="done-panel" id="task-done-panel">${icon('tick', { size: 20 })}
         <span>Done${doneAt ? ` at ${esc(doneAt)}` : ''}${item.closer ? `, by ${esc(item.closer)}` : ''}.</span></div>
-      ${time}
       ${err}
       <button class="btn-secondary btn-wide" id="task-reopen" type="button" ${working ? 'disabled' : ''}>
         ${working === 'reopen' ? 'Saving' : 'Mark not done'}</button>`;
@@ -63,7 +62,7 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
         ${working === 'reopen' ? 'Saving' : 'Bring it back'}</button>`;
   } else {
     actions = `
-      ${dial}${buy}${time}
+      ${dial}${buy}${blocks}
       ${err}
       <button class="${deciding ? 'btn-secondary' : 'btn-primary'} btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
         ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>${drop === 'wide' ? `

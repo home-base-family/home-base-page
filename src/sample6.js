@@ -37,25 +37,13 @@ export function sampleStage6(look, today) {
     week: { stage: g, finished: g === 6 ? 27 : 14, days_won: g === 6 ? 5 : 2 }, last_week: { stage: 5, finished: 19, days_won: 3 },
   };
   const fail = async () => { if (look === 'review-off') throw Object.assign(new Error('no function'), { code: 'PGRST202' }); };
-  let started = look === 'task-timing' ? new Date(Date.now() - 18 * 60000).toISOString() : null;
-  const areas = [['Kids', 620, 180], ['Home', 390, 210], ['Money and admin', 330, 90], ['Food', 260, 120], ['Health and insurance', 200, 95], ['People', 0, 150], ['Purchases', 100, 0], ['My work', 0, 45]]
-    .map(([area, measured, estimated]) => ({ area, measured, estimated }));
-  const month = { month: `${today.slice(0, 7)}-01`, measured: 1900, estimated: 890, mostly_estimates: false, areas,
-    tasks: [['Sort the week’s school papers', 'Kids', 4, 210, 60], ['Living room rug cleaning', 'Home', 1, 150, 0], ['Claim letter calls', 'Health and insurance', 3, 125, 95]]
-      .map(([title, area, times, minutes, estimated]) => ({ title, area, times, minutes, estimated })), to_time: [] };
-  const guess = { month: `${ago(Number(today.slice(8)) + 1).slice(0, 7)}-01`, measured: 30, estimated: 240, mostly_estimates: true,
-    areas: [{ area: 'Home', measured: 30, estimated: 150 }, { area: 'Kids', measured: 0, estimated: 90 }],
-    tasks: [{ title: 'Clear the garage shelf', area: 'Home', times: 1, minutes: 180, estimated: 150 }, { title: 'Pack the library bag', area: 'Kids', times: 2, minutes: 90, estimated: 90 }], to_time: ['Pack the library bag'] };
+  const area = ([a, minutes]) => ({ area: a, minutes }); const task = ([title, times, minutes]) => ({ title, times, minutes });
+  const month = { month: `${today.slice(0, 7)}-01`, minutes: 2790, done: 74, unknown: 6, areas: [['Kids', 800], ['Home', 600], ['Money and admin', 420], ['Food', 380], ['Health and insurance', 295], ['People', 150], ['Purchases', 100], ['My work', 45]].map(area),
+    tasks: [['Sort the week’s school papers', 4, 210], ['Living room rug cleaning', 1, 150], ['Claim letter calls', 3, 125]].map(task) };
+  const before = { month: `${ago(Number(today.slice(8)) + 1).slice(0, 7)}-01`, minutes: 270, done: 3, unknown: 0, areas: [['Home', 180], ['Kids', 90]].map(area), tasks: [['Clear the garage shelf', 1, 180], ['Pack the library bag', 2, 90]].map(task) };
   return {
-    // The time record (part C, separate).
-    timeStarted: async () => started,
-    timeStart: async () => { await wait(100); started = new Date().toISOString(); return started; },
-    timeCancel: async () => { started = null; },
-    timeDone: async () => (started && look !== 'task-timing' ? { ask: false, minutes: 20, basis: 'measured', from: 'start' }
-      : { ask: true, minutes: started ? 20 : null, from: started ? 'start' : null, too_long: false }),
-    timeAnswer: async (id, size) => { await wait(100); return { ask: false, minutes: { 'a few minutes': 5, 'about 15': 15, 'half an hour': 30, 'an hour': 60, 'most of a morning': 180 }[size] || 20, basis: size ? 'estimated' : 'measured', from: size ? 'size' : 'start' }; },
-    loadTime: async (which) => structuredClone(look === 'time-empty' ? { ...month, areas: [], tasks: [], measured: 0, estimated: 0, this_month: which !== 'last' }
-      : which === 'last' ? { ...guess, this_month: false } : { ...month, this_month: true }),
+    loadTime: async (which) => structuredClone(look === 'time-empty' ? { ...month, areas: [], tasks: [], minutes: 0, done: 0, unknown: 0, this_month: which !== 'last' }
+      : which === 'last' ? { ...before, this_month: false } : { ...month, this_month: true }),
     loadReview: async () => { await fail(); return structuredClone(review); },
     answerReview: async () => { await wait(200); },
     undoReview: async () => { await wait(200); },

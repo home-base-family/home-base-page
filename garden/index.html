@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oHO1TQ7CSoBD8fHOfABknf423pYTP0Rc7wPGPs1JuT4=' 'sha256-sooFilh/zlaPSg2qW/Stv1FbCFYAkDTTMSyOldNNzKk=' 'sha256-L/vnKn+jSqzmMPJ/fzRk1XoDprNXwguG/vBo/q9X5AI=' 'sha256-7OAEH2YEcm/fQVn319r6ItAoRGLg0zKhMoQ3JfEP/6E=' 'sha256-delOxzJxfIzMAfx2GJ0kbyUAfuQrOSmZiez+5G/hnGI='; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>The garden</title>
+<!-- Built by scripts/garden_build_page.mjs. Do not edit here: change the sources and build again. -->
+<style>/* The garden sample. Colours and fonts are named here once, so a new look changes them in one place. */
+:root {
+  --paper: #f5efe2; --card: #fffdf7; --ink: #2a2821; --soft: #6b675a; --line: rgba(70, 55, 30, .16);
+  --leaf: #3d6a39; --leaf-deep: #2a4d29; --gold: #a97a1f; --water: #25779a; --warn: #a8571a; --dry: #7a6a55;
+  --font-title: "Cochin", "Hoefler Text", "Baskerville", "Iowan Old Style", Georgia, serif;
+  --font-body: "Avenir Next", "Avenir", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --r: 16px;
+}
+[data-font="modern"] { --font-title: ui-serif, "New York", "Iowan Old Style", Georgia, serif; --font-body: system-ui, -apple-system, "Segoe UI", sans-serif; }
+[data-font="soft"] { --font-title: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif; --font-body: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #1d241b; }
+body { font-family: var(--font-body); color: var(--ink); font-size: 16px; line-height: 1.4; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+h1, h2, h3, .title { font-family: var(--font-title); font-weight: 600; letter-spacing: .005em; margin: 0; }
+#app { height: 100vh; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; background: var(--paper); position: relative; overflow: hidden; overflow: clip; }
+
+/* top bar */
+.hud { display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 6px 8px 12px; background: var(--paper); border-bottom: 1px solid var(--line); z-index: 5; }
+.hud h1 { font-size: 21px; flex: 1; white-space: nowrap; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.chip svg { width: 17px; height: 17px; flex: none; }
+.chip.star svg { color: var(--gold); } .chip.water svg { color: var(--water); } .chip.seed svg { color: var(--leaf); }
+.chip small { font-weight: 500; color: var(--soft); font-size: 12px; }
+.icon-btn { width: 38px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--soft); }
+.icon-btn svg { width: 22px; height: 22px; }
+.bump { animation: bump .5s ease; }
+@keyframes bump { 30% { transform: scale(1.18); } }
+
+/* the sample's own strip */
+.demo { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #e9e0cb; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); z-index: 5; }
+.demo b { font-weight: 600; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.demo button { min-height: 34px; padding: 4px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 13.5px; white-space: nowrap; }
+.demo button.go { background: var(--leaf); color: #fff; border-color: transparent; }
+.demo .sp { flex: 1; }
+
+main { flex: 1; min-height: 0; position: relative; }
+.page { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 18px 16px 28px; display: none; }
+.page.on { display: block; }
+#pg-garden { padding: 0; overflow: hidden; background: #1d241b; }
+
+/* the garden */
+.scroller { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.scroller::-webkit-scrollbar { display: none; }
+.world-wrap { position: relative; height: 100%; margin: 0 auto; }
+.world { position: absolute; left: 0; top: 0; width: 900px; height: 600px; transform-origin: 0 0; overflow: hidden; }
+.world > canvas.back { position: absolute; left: 0; top: 0; width: 900px; height: 600px; }
+.spot { position: absolute; width: 0; height: 0; }
+.plant { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%) scale(var(--s)); transform-origin: 50% 100%; display: block; }
+.plant .shade { position: absolute; left: 50%; bottom: 2px; width: 62%; height: 15px; margin-left: -27%; border-radius: 50%; background: radial-gradient(closest-side, rgba(10, 22, 6, .5), rgba(10, 22, 6, 0)); }
+.plant .sway { display: block; transform-origin: 50% 96%; animation: sway var(--d, 5s) ease-in-out var(--o, 0s) infinite alternate; }
+.plant canvas { display: block; margin-bottom: -9px; }
+.plant.wilt .sway, .plant.dry .sway { animation-duration: 9s; }
+@keyframes sway { from { transform: rotate(-1.1deg) skewX(.5deg); } to { transform: rotate(1.3deg) skewX(-.6deg); } }
+.plant.perk .sway { animation: perk .9s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes perk { 0% { transform: scale(.94, .9); } 45% { transform: scale(1.04, 1.07); } 100% { transform: none; } }
+.plant.grow .sway { animation: grow 1.1s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes grow { 0% { transform: scale(.72); filter: brightness(1.35); } 100% { transform: none; filter: none; } }
+.badge { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); width: 30px; height: 36px; pointer-events: none; animation: bob 2.4s ease-in-out infinite alternate; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+@keyframes bob { to { transform: translate(-50%, -100%) translateY(-5px); } }
+.empty { position: absolute; left: 0; top: 0; width: 54px; height: 40px; transform: translate(-50%, -62%) scale(var(--s)); border-radius: 50%; display: grid; place-items: center; }
+.empty i { width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 252, 240, .92); border: 1.5px solid rgba(70, 55, 30, .35); display: grid; place-items: center; color: var(--leaf-deep); box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+.empty i svg { width: 16px; height: 16px; }
+.tree { position: absolute; left: 450px; top: 302px; transform: translate(-50%, -100%) scale(.86); transform-origin: 50% 100%; }
+.tree canvas { display: block; margin-bottom: -14px; transform-origin: 50% 96%; animation: sway 8s ease-in-out infinite alternate; }
+
+.tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; background: transparent; transition: background 1.2s; }
+[data-tod="morning"] .tint { background: #ffeeda; }
+[data-tod="evening"] .tint { background: #ffcfa2; }
+[data-tod="night"] .tint { background: #6f7dbd; }
+.glow { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(closest-side, rgba(255, 214, 130, .75), rgba(255, 190, 90, .25) 45%, rgba(255, 180, 80, 0)); opacity: 0; transition: opacity 1.2s; transform: scale(var(--s, 1)); }
+[data-tod="night"] .glow { opacity: 1; } [data-tod="evening"] .glow { opacity: .45; }
+.glint { position: absolute; left: 354px; top: 387px; width: 192px; height: 67px; border-radius: 50%; overflow: hidden; pointer-events: none; opacity: .3; }
+.glint::before { content: ""; position: absolute; inset: -40px; background: repeating-linear-gradient(176deg, rgba(255, 255, 255, 0) 0 9px, rgba(255, 255, 255, .55) 10px 11px, rgba(255, 255, 255, 0) 12px 22px); animation: glint 5s linear infinite; }
+@keyframes glint { to { transform: translateY(22px); } }
+.fly { position: absolute; width: 12px; height: 10px; pointer-events: none; animation: flyA 19s ease-in-out infinite; }
+.fly i { position: absolute; top: 0; width: 6px; height: 9px; border-radius: 60% 60% 40% 60%; background: var(--c, #f4b942); animation: flap .28s ease-in-out infinite alternate; }
+.fly i:first-child { left: 0; transform-origin: 100% 50%; } .fly i:last-child { left: 6px; transform-origin: 0 50%; transform: scaleX(-1); animation-name: flap2; }
+@keyframes flap { to { transform: scaleX(.25); } } @keyframes flap2 { from { transform: scaleX(-1); } to { transform: scaleX(-.25); } }
+@keyframes flyA { 0% { transform: translate(0, 0); } 20% { transform: translate(90px, -40px); } 40% { transform: translate(170px, 10px); } 60% { transform: translate(110px, -70px); } 80% { transform: translate(30px, -30px); } 100% { transform: translate(0, 0); } }
+.firefly { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #f8f2a0; box-shadow: 0 0 8px 3px rgba(248, 242, 140, .8); pointer-events: none; animation: flyA 14s ease-in-out infinite, blink 2.3s ease-in-out infinite alternate; }
+@keyframes blink { from { opacity: .15; } to { opacity: 1; } }
+.fall { position: absolute; top: -20px; width: 8px; height: 6px; border-radius: 60% 40% 60% 40%; pointer-events: none; animation: fall 11s linear infinite; }
+@keyframes fall { to { transform: translate(120px, 900px) rotate(540deg); } }
+.rain { position: absolute; inset: -80px 0 0 -80px; pointer-events: none; opacity: 0; transition: opacity .8s; background: repeating-linear-gradient(100deg, rgba(220, 235, 255, 0) 0 9px, rgba(220, 235, 255, .55) 9px 10px, rgba(220, 235, 255, 0) 10px 23px); background-size: 46px 120px; }
+.rain.on { opacity: .7; animation: rain .35s linear infinite; }
+@keyframes rain { to { transform: translate(-22px, 120px); } }
+.mist { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse 60% 22% at 30% 62%, rgba(255, 255, 255, .78), transparent), radial-gradient(ellipse 70% 26% at 75% 74%, rgba(255, 255, 255, .7), transparent), radial-gradient(ellipse 80% 20% at 50% 48%, rgba(255, 255, 255, .5), transparent), rgba(235, 240, 245, .28); }
+.away .mist { opacity: 1; animation: drift 16s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translateX(26px); } }
+.drop { position: absolute; width: 5px; height: 8px; margin-left: -2px; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: linear-gradient(#bfe6ff, #4aa7d8); pointer-events: none; animation: dropfall .7s ease-in forwards; z-index: 900; }
+@keyframes dropfall { from { transform: translateY(-70px); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(0); opacity: 0; } }
+
+.over { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 4; padding: 0 14px; }
+.over > * { pointer-events: auto; }
+.pill { min-height: 46px; padding: 8px 20px; border-radius: 999px; background: var(--water); color: #fff; font-weight: 600; font-size: 16px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); display: inline-flex; align-items: center; gap: 8px; }
+.pill svg { width: 18px; height: 18px; }
+.pill[disabled] { background: #6b7a80; }
+.hint { background: rgba(28, 34, 24, .78); color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.toasts { position: absolute; left: 0; right: 0; top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 6; padding: 0 14px; }
+.toast { background: rgba(255, 253, 247, .96); border: 1px solid var(--line); border-radius: 14px; padding: 8px 14px; font-size: 14.5px; font-weight: 500; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); animation: toast 3.6s ease forwards; text-align: center; }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.edge { position: absolute; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; background: rgba(255, 253, 247, .8); display: grid; place-items: center; z-index: 3; color: var(--ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+.edge svg { width: 16px; height: 16px; } .edge.l { left: 8px; } .edge.r { right: 8px; } .edge[hidden] { display: none; }
+
+/* bottom bar */
+.tabs { display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+.tabs button { flex: 1; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--soft); position: relative; }
+.tabs button svg { width: 23px; height: 23px; }
+.tabs button.on { color: var(--leaf-deep); }
+.tabs .dot { position: absolute; top: 9px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--warn); border: 2px solid var(--card); }
+
+/* pages */
+.page h2 { font-size: 28px; line-height: 1.15; }
+.page .sub { color: var(--soft); margin: 4px 0 16px; font-size: 15px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin-bottom: 12px; }
+.card h3 { font-size: 20px; margin-bottom: 4px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow1 { flex: 1; min-width: 0; }
+.muted { color: var(--soft); font-size: 14px; }
+.portrait { width: 76px; height: 86px; flex: none; border-radius: 12px; background: linear-gradient(#e9efe0, #d3dcc2); position: relative; overflow: hidden; }
+.portrait canvas { position: absolute; left: 50%; bottom: 0; transform-origin: 50% 100%; }
+.portrait.big { width: 112px; height: 128px; }
+.portrait.shadowed canvas { filter: brightness(0); opacity: .16; }
+.count { font-family: var(--font-title); font-size: 24px; font-weight: 600; min-width: 34px; text-align: right; }
+.traits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.trait { font-size: 12.5px; padding: 2px 8px; border-radius: 999px; background: #ece5d3; color: #4c483c; white-space: nowrap; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.acard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 6px 10px; text-align: center; display: block; width: 100%; }
+.acard .portrait { width: 100%; height: 92px; margin-bottom: 6px; }
+.acard b { font-family: var(--font-title); font-size: 16.5px; font-weight: 600; display: block; }
+.marks { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.marks i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #b9ae93; }
+.marks i.on { background: var(--leaf); border-color: var(--leaf); }
+.btn { min-height: 48px; padding: 10px 18px; border-radius: 14px; background: var(--leaf); color: #fff; font-weight: 600; font-size: 16px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.water { background: var(--water); } .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); } .btn[disabled] { background: #d9d2c0; color: #7b7566; }
+.btn svg { width: 18px; height: 18px; }
+.bar { height: 10px; border-radius: 99px; background: #e4dcc8; overflow: hidden; margin: 8px 0 4px; }
+.bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #6f9a4a, var(--leaf)); }
+.steps { display: flex; gap: 4px; margin: 8px 0 2px; }
+.steps i { flex: 1; height: 7px; border-radius: 99px; background: #e4dcc8; } .steps i.on { background: var(--leaf); }
+.places { list-style: none; margin: 0; padding: 0; }
+.places li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.places li:first-child { border-top: 0; }
+.places .n { width: 52px; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--soft); }
+.places .open .n { color: var(--leaf); } .places .t { flex: 1; } .places .t small { display: block; color: var(--soft); font-size: 13px; }
+.log { list-style: none; margin: 0; padding: 0; } .log li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; display: flex; gap: 10px; } .log li:first-child { border-top: 0; } .log time { color: var(--soft); width: 86px; flex: none; font-size: 13.5px; padding-top: 1px; }
+.state { font-weight: 600; } .state.thirsty { color: var(--water); } .state.wilt { color: var(--warn); } .state.dry { color: var(--dry); } .state.ok { color: var(--leaf); }
+.stages { display: flex; gap: 4px; margin-top: 10px; } .stages .portrait { flex: 1; width: auto; height: 84px; } .stages figure { flex: 1; margin: 0; text-align: center; font-size: 11.5px; color: var(--soft); }
+.seg { display: flex; background: #e9e0cb; border-radius: 12px; padding: 3px; gap: 2px; margin: 6px 0 14px; }
+.seg button { flex: 1; min-height: 38px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--soft); } .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.switch { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .switch:first-of-type { border-top: 0; }
+.switch .grow1 small { display: block; color: var(--soft); font-size: 13.5px; }
+.tog { width: 52px; height: 32px; border-radius: 99px; background: #cfc7b3; position: relative; flex: none; transition: background .2s; } .tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s; } .tog.on { background: var(--leaf); } .tog.on::after { transform: translateX(20px); }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--soft); margin-top: 4px; }
+
+/* sheets slide over the garden */
+.scrim { position: absolute; inset: 0; background: rgba(15, 20, 12, .42); z-index: 20; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--paper); border-radius: 22px 22px 0 0; padding: 10px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 84%; overflow-y: auto; transform: translateY(105%); visibility: hidden; transition: transform .3s cubic-bezier(.2, .9, .3, 1), visibility 0s .3s; box-shadow: 0 -10px 30px rgba(0, 0, 0, .3); }
+.sheet.on { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, .9, .3, 1), visibility 0s; }
+.sheet .grab { width: 40px; height: 5px; border-radius: 99px; background: #cfc6b0; margin: 0 auto 12px; }
+.sheet h2 { font-size: 26px; line-height: 1.15; }
+.sheet .x { position: absolute; right: 8px; top: 8px; }
+.choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+
+[data-motion="low"] *, [data-motion="low"] *::before { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { #app *, #app *::before { animation: none !important; transition: none !important; } }
+
+/* third version: the Today page, the seed shop, visiting */
+.tabs button { font-size: 12px; }
+.check { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 2px; border-top: 1px solid var(--line); text-align: left; font-size: 16px; color: var(--soft); }
+.check:first-child { border-top: 0; }
+.check i { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid #cfc7b3; display: grid; place-items: center; color: transparent; }
+.check i svg { width: 17px; height: 17px; }
+.check.on { color: var(--ink); } .check.on i { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+.check b { font-weight: 600; font-size: 14px; color: var(--leaf-deep); font-variant-numeric: tabular-nums; }
+.check.done { opacity: .62; } .check.done b { color: var(--soft); font-weight: 500; }
+#round-act .btn { margin-top: 10px; }
+.buy { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; min-width: 68px; justify-content: center; padding: 6px 12px; border-radius: 999px; background: var(--leaf); color: #fff; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
+.buy svg { width: 16px; height: 16px; color: #f6d77a; }
+.buy:disabled { background: #e3dbc7; color: var(--soft); } .buy:disabled svg { color: var(--soft); }
+.card.locked h3 { color: var(--soft); }
+.visit { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; min-height: 36px; padding: 6px 14px; border-radius: 999px; background: rgba(255, 253, 247, .9); border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 13.5px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+[data-view="other"] .hud { background: #e7eee4; }
+#pg-garden .toasts { top: 56px; }
+
+/* The garden inside Home Base. Added after the sample's own styles; the sample itself is not changed.
+   Sizes follow docs/notes/screen-sizes.md: by the room there is, never by the device. */
+#app { max-width: none; }
+[data-mode="app"] .demo { display: none; }
+[data-mode="app"] #seg-font, [data-mode="app"] .sheet .label:has(+ #seg-font) { display: none; }
+#b-back { margin-left: -6px; color: var(--ink); }
+.hud:has(#b-back) { padding-left: 6px; }
+.gate { height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; color: #efe9da; font-family: var(--font-body); }
+.gate button { margin-top: 14px; min-height: 48px; padding: 8px 22px; border-radius: 999px; background: var(--card); color: var(--ink); font-weight: 600; }
+.icon-btn { min-width: 44px; min-height: 44px; }
+.sheet { max-width: 560px; margin: 0 auto; }
+
+/* Short screens (iPhone Duo closed 382 by 580, or held sideways): give the garden the height. */
+@media (max-height: 640px) {
+  .hud { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; }
+  .hud h1 { font-size: 18px; }
+  .tabs button { min-height: 48px; font-size: 11.5px; gap: 0; }
+  .tabs button svg { width: 20px; height: 20px; }
+  .sheet { max-height: 92%; }
+  .over { bottom: 8px; }
+}
+/* Narrow and crowded (Duo closed): the title gives way to the three counts. */
+@media (max-width: 400px) { .hud h1 { font-size: 18px; } .chip { padding: 4px 7px; font-size: 14px; } }
+
+/* Roomy screens (iPhone Duo open 669 wide and up): bigger type in the lists, two cards across. */
+@media (min-width: 600px) {
+  .page:not(#pg-garden) { padding: 24px 28px 36px; }
+  #pg-almanac .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .tabs { justify-content: center; } .tabs button { max-width: 180px; }
+}
+/* Wide screens (Duo open sideways 951, tablet sideways, computer): the garden stays in view on the left,
+   Today, Seeds, Almanac and Journal sit beside it. The Garden tab is not needed then. */
+@media (min-width: 900px) {
+  #pg-garden { display: block !important; right: min(420px, 42vw); }
+  .page:not(#pg-garden) { left: auto; width: min(420px, 42vw); border-left: 1px solid var(--line); background: var(--paper); padding: 22px 20px 30px; }
+  #pg-almanac .grid { grid-template-columns: repeat(2, 1fr); }
+  #tab-garden { display: none; }
+  .tabs { justify-content: flex-end; } .tabs button { flex: none; width: calc(min(420px, 42vw) / 4); max-width: none; }
+  .world { border-radius: 14px; }
+}
+/* A mouse: show what can be clicked. Never on a touch screen. */
+@media (hover: hover) and (pointer: fine) {
+  .plant:hover canvas, .empty:hover { filter: brightness(1.08); }
+  .tabs button:hover, .icon-btn:hover { color: var(--leaf-deep); }
+}
+/* The everyday list's days of the week. */
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.days button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); font-weight: 600; color: var(--soft); }
+.days button.on { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+.days button:disabled { opacity: .4; }
+#b-list { margin-top: 4px; }
+</style></head>
+<body><div id="app"></div>
+<script src="pictures.js"></script>
+<script>// The garden sample: plants drawn in code. Made-up data only. No network.
+// Every plant is painted once into its own small canvas; nothing here runs per frame.
+'use strict';
+const TAU = Math.PI * 2;
+function mkRng(seed) { let s = (Math.imul(seed | 0, 2654435761) >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+const lerp = (a, b, t) => a + (b - a) * t;
+function hueTo(h, target, t) { const d = ((target - h + 540) % 360) - 180; return h + d * t; }
+
+// A colour function for a state of health. Wilting pulls every colour toward straw, dried toward brown.
+function tone(health) {
+  return (h, s, l, a) => {
+    if (health === 'wilt') { if (h > 180 && h < 345) s *= 0.5; h = hueTo(h, 54, h > 180 && h < 345 ? 0.2 : 0.5); s *= 0.6; l = l * 0.93 + 6; }
+    else if (health === 'dry') { h = hueTo(h, 30, 0.86); s *= 0.42; l = l * 0.6 + 9; }
+    else if (health === 'thirsty') { s *= 0.9; l = l * 0.98 + 1; }
+    return `hsla(${h.toFixed(1)},${Math.max(0, Math.min(100, s)).toFixed(1)}%,${Math.max(0, Math.min(100, l)).toFixed(1)}%,${a == null ? 1 : a})`;
+  };
+}
+const DROOP = { ok: 0, thirsty: 0.14, wilt: 0.62, dry: 0.92 };
+
+function qpt(p0, p1, p2, t) { const u = 1 - t; return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]; }
+function qang(p0, p1, p2, t) { const u = 1 - t; return Math.atan2(2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]), 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0])); }
+
+function leaf(c, x, y, rot, len, wid, C, h, s, l, round) {
+  c.save(); c.translate(x, y); c.rotate(rot);
+  const g = c.createLinearGradient(-wid, 0, wid, 0);
+  g.addColorStop(0, C(h - 4, s, l + 9)); g.addColorStop(0.48, C(h, s, l)); g.addColorStop(0.52, C(h + 3, s, l - 4)); g.addColorStop(1, C(h + 7, s * 0.95, l - 11));
+  const k = round ? 0.55 : 0.25, k2 = round ? 0.98 : 0.8;
+  c.beginPath(); c.moveTo(0, 0);
+  c.bezierCurveTo(-wid, -len * k, -wid * (round ? 0.9 : 0.72), -len * k2, 0, -len);
+  c.bezierCurveTo(wid * (round ? 0.9 : 0.72), -len * k2, wid, -len * k, 0, 0);
+  c.fillStyle = g; c.fill();
+  if (len > 8) { c.strokeStyle = C(h - 6, s * 0.7, l + 20, 0.5); c.lineWidth = Math.max(0.4, len * 0.028); c.beginPath(); c.moveTo(0, -1); c.lineTo(0, -len * 0.9); c.stroke(); }
+  if (len > 20) { c.lineWidth = 0.4; for (let i = 1; i < 4; i++) { const yy = -len * (0.2 + i * 0.17); c.beginPath(); c.moveTo(0, yy); c.lineTo(-wid * 0.55, yy - len * 0.1); c.moveTo(0, yy); c.lineTo(wid * 0.55, yy - len * 0.1); c.stroke(); } }
+  c.restore();
+}
+function stem(c, p0, p1, p2, w0, w1, C, h, s, l) {
+  const n = 16; c.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const a = qpt(p0, p1, p2, i / n), b = qpt(p0, p1, p2, (i + 1) / n), t = i / n;
+    c.strokeStyle = C(h, s, l - 5 + 9 * t); c.lineWidth = lerp(w0, w1, t); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+  c.strokeStyle = C(h - 5, s * 0.8, l + 16, 0.45); c.lineWidth = Math.max(0.4, w0 * 0.25);
+  c.beginPath(); c.moveTo(p0[0] - w0 * 0.2, p0[1]); c.quadraticCurveTo(p1[0] - w0 * 0.2, p1[1], p2[0], p2[1]); c.stroke();
+}
+function mound(c, R, w) {
+  const g = c.createRadialGradient(-w * 0.2, -3, 1, 0, 0, w);
+  g.addColorStop(0, 'hsl(24,34%,24%)'); g.addColorStop(1, 'hsla(22,36%,11%,0)');
+  c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, w, w * 0.26, 0, 0, TAU); c.fill();
+  for (let i = 0; i < 14; i++) { c.fillStyle = `hsla(${22 + R() * 10},30%,${14 + R() * 20}%,.8)`; c.beginPath(); c.ellipse((R() - 0.5) * w * 1.5, (R() - 0.5) * w * 0.3, 0.8 + R() * 1.4, 0.6 + R(), 0, 0, TAU); c.fill(); }
+}
+
+// ---------- flower heads ----------
+function petalDisc(c, x, y, rx, ry, rot, C, h, s, l) {
+  c.save(); c.translate(x, y); c.rotate(rot);
+  const g = c.createRadialGradient(-rx * 0.25, -ry * 0.3, 0.5, 0, 0, Math.max(rx, ry));
+  g.addColorStop(0, C(h, s * 0.85, l + 16)); g.addColorStop(0.6, C(h, s, l)); g.addColorStop(1, C(h + 4, s, l - 13));
+  c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, TAU); c.fill();
+  c.strokeStyle = C(h + 5, s, l - 22, 0.28); c.lineWidth = 0.5; c.stroke(); c.restore();
+}
+function rose(c, x, y, r, C, hue, R) {
+  const a0 = R() * TAU;
+  for (let k = 0; k < 6; k++) { const a = a0 + k / 6 * TAU; petalDisc(c, x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.44, r * 0.6, r * 0.5, a, C, hue, 72, 46); }
+  for (let k = 0; k < 5; k++) { const a = a0 + 0.5 + k / 5 * TAU; petalDisc(c, x + Math.cos(a) * r * 0.26, y + Math.sin(a) * r * 0.23, r * 0.42, r * 0.36, a, C, hue, 74, 54); }
+  for (let k = 0; k < 3; k++) { const a = a0 + k / 3 * TAU; petalDisc(c, x + Math.cos(a) * r * 0.1, y + Math.sin(a) * r * 0.09, r * 0.24, r * 0.2, a, C, hue, 70, 60); }
+  c.strokeStyle = C(hue + 4, 75, 26, 0.6); c.lineWidth = 0.7; c.beginPath();
+  for (let t = 0; t < 9; t += 0.3) { const rr = r * 0.03 * t, a = a0 + t; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.9); } c.stroke();
+}
+function bud(c, x, y, ang, r, C, hue, gs) {
+  c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2);
+  petalDisc(c, 0, -r * 0.5, r * 0.36, r * 0.62, 0, C, hue, 70, 48);
+  leaf(c, 0, 0, -0.35, r * 0.85, r * 0.26, C, gs[0], gs[1], gs[2]); leaf(c, 0, 0, 0.35, r * 0.85, r * 0.26, C, gs[0], gs[1], gs[2] - 5);
+  c.restore();
+}
+function tulip(c, x, y, ang, r, C, hue) {
+  c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2);
+  const pet = (dx, rot, dl) => { c.save(); c.rotate(rot); c.translate(dx, 0);
+    const g = c.createLinearGradient(0, 0, 0, -r * 1.7); g.addColorStop(0, C(hue + 28, 85, 70 + dl)); g.addColorStop(0.35, C(hue + 6, 82, 56 + dl)); g.addColorStop(1, C(hue, 80, 44 + dl));
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-r * 0.75, -r * 0.3, -r * 0.6, -r * 1.3, 0, -r * 1.7); c.bezierCurveTo(r * 0.6, -r * 1.3, r * 0.75, -r * 0.3, 0, 0); c.fill();
+    c.strokeStyle = C(hue, 80, 28, 0.25); c.lineWidth = 0.5; c.stroke(); c.restore(); };
+  pet(-r * 0.32, -0.2, -8); pet(r * 0.32, 0.2, -11); pet(0, 0, 3);
+  c.restore();
+}
+function sunflower(c, x, y, r, C, R) {
+  for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 17; k++) { const a = k / 17 * TAU + ring * 0.18 + R() * 0.08;
+    leaf(c, x + Math.cos(a) * r * 0.32, y + Math.sin(a) * r * 0.3, a + Math.PI / 2, r * (0.72 - ring * 0.1), r * 0.15, C, 45 + R() * 6, 96, 52 + ring * 6); }
+  const g = c.createRadialGradient(x - r * 0.1, y - r * 0.1, 1, x, y, r * 0.42);
+  g.addColorStop(0, C(30, 55, 30)); g.addColorStop(0.6, C(24, 60, 18)); g.addColorStop(1, C(34, 70, 26));
+  c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r * 0.42, r * 0.4, 0, 0, TAU); c.fill();
+  for (let i = 0; i < 50; i++) { const a = i * 2.39996, rr = Math.sqrt(i / 50) * r * 0.38; c.fillStyle = C(36, 60, 34 + (i % 3) * 6, 0.8); c.beginPath(); c.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.95, 0.7, 0, TAU); c.fill(); }
+}
+function spike(c, x, y, ang, len, C, hue, s, l, R, fat) {
+  const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
+  for (let j = 0; j < len / 2.4; j++) { const t = j / (len / 2.4), px = x + dx * len * t, py = y + dy * len * t, w = (fat || 3.2) * (1 - t * 0.6);
+    for (let k = -1; k <= 1; k++) { c.fillStyle = C(hue + R() * 14 - 7, s, l + R() * 16 - 4 + t * 8); c.beginPath(); c.ellipse(px + nx * k * w * 0.8 + (R() - 0.5), py + ny * k * w * 0.8, w * 0.62, w * 0.5, ang, 0, TAU); c.fill(); } }
+}
+function star5(c, x, y, r, C, R) {
+  const a0 = R() * TAU;
+  for (let k = 0; k < 5; k++) { const a = a0 + k / 5 * TAU; c.save(); c.translate(x, y); c.rotate(a);
+    const g = c.createLinearGradient(0, 0, 0, -r); g.addColorStop(0, C(52, 60, 88)); g.addColorStop(1, C(60, 20, 98));
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, -r * 0.55, r * 0.3, r * 0.55, 0, 0, TAU); c.fill(); c.strokeStyle = C(70, 20, 60, 0.35); c.lineWidth = 0.35; c.stroke(); c.restore(); }
+  c.fillStyle = C(46, 90, 58); c.beginPath(); c.arc(x, y, r * 0.2, 0, TAU); c.fill();
+}
+function mophead(c, x, y, r, C, R, hueBase) {
+  c.fillStyle = C(hueBase, 30, 34, 0.9); c.beginPath(); c.arc(x, y, r * 0.9, 0, TAU); c.fill();
+  const pts = []; for (let i = 0; i < 46; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * r; pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.86]); }
+  pts.sort((a, b) => a[1] - b[1]);
+  for (const [px, py] of pts) { const lit = (-px - py * 1.4) / r * 9, h = hueBase + R() * 34 - 10, fr = r * 0.17;
+    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.6; c.fillStyle = C(h, 52, 66 + lit + R() * 6); c.beginPath(); c.ellipse(x + px + Math.cos(a) * fr * 0.55, y + py + Math.sin(a) * fr * 0.55, fr * 0.62, fr * 0.52, a, 0, TAU); c.fill(); }
+    c.fillStyle = C(h + 10, 40, 86, 0.9); c.beginPath(); c.arc(x + px, y + py, fr * 0.2, 0, TAU); c.fill(); }
+}
+
+// ---------- a leafy plant on stems ----------
+function herb(c, R, C, d, o) {
+  const stems = [];
+  for (let i = 0; i < o.n; i++) { const a = o.n === 1 ? (R() - 0.5) * 0.15 : (i / (o.n - 1) - 0.5) + (R() - 0.5) * 0.12;
+    stems.push({ a, z: R(), hh: o.h * (0.74 + R() * 0.26) * (1 - 0.5 * (2 * a) * (2 * a)) }); }
+  if (o.n > 3 && d < 0.5 && (o.leaf.to == null || o.leaf.to > 0.6)) { const g = c.createRadialGradient(0, -o.h * 0.3, 1, 0, -o.h * 0.3, o.spread * 0.9); g.addColorStop(0, C(o.leaf.h + 8, o.leaf.s, o.leaf.l - 17, 0.7)); g.addColorStop(0.7, C(o.leaf.h + 8, o.leaf.s, o.leaf.l - 17, 0.4)); g.addColorStop(1, C(o.leaf.h + 8, o.leaf.s, o.leaf.l - 17, 0)); c.fillStyle = g; c.beginPath(); c.ellipse(0, -o.h * 0.3, o.spread * 0.9, o.h * 0.36, 0, 0, TAU); c.fill(); }
+  stems.sort((p, q) => p.z - q.z);
+  const heads = [];
+  for (const st of stems) {
+    const back = st.z < 0.45 ? -7 : 0;
+    const tip = [st.a * 2 * o.spread * (1 + d * 0.55), -st.hh * (1 - d * 0.5)];
+    const ctl = [tip[0] * lerp(0.25, 0.5, d), lerp(tip[1] * 0.6, -st.hh * 0.98, d)];
+    const p0 = [st.a * o.spread * 0.3, 0];
+    stem(c, p0, ctl, tip, o.sw || 2, (o.sw || 2) * 0.5, C, o.sh[0], o.sh[1], o.sh[2] + back);
+    const lf = o.leaf, steps = Math.max(2, Math.round(st.hh / lf.gap)), from = lf.from == null ? 0.16 : lf.from, to = lf.to == null ? 0.93 : lf.to;
+    const keep = d > 0.85 ? 0.4 : 1;
+    for (let j = 0; j < steps; j++) { const t = lerp(from, to, steps === 1 ? 0.5 : j / (steps - 1)), p = qpt(p0, ctl, tip, t), th = qang(p0, ctl, tip, t);
+      const size = (0.62 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * (lf.grow || 1);
+      for (const side of (lf.pairs ? [-1, 1] : [j % 2 ? 1 : -1])) { if (R() > keep) continue;
+        const rot = th + Math.PI / 2 + side * (lf.ang || 1.0) * (0.85 + R() * 0.3) + side * d * 1.15;
+        leaf(c, p[0], p[1], rot, lf.len * size, lf.wid * size, C, lf.h + R() * 8 - 4, lf.s, lf.l + back + R() * 6 - 3, lf.round); } }
+    heads.push({ tip, ang: qang(p0, ctl, tip, 1), p0, ctl, z: st.z });
+  }
+  return heads;
+}
+
+// ---------- trees: a branching skeleton, then leaves in clusters ----------
+function branch(c, R, C, x, y, ang, len, w, depth, o, ends, top) {
+  const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len, mx = (x + x2) / 2 + (R() - 0.5) * len * 0.25, my = (y + y2) / 2 + (R() - 0.5) * len * 0.12;
+  const n = 8; c.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const a = qpt([x, y], [mx, my], [x2, y2], i / n), b = qpt([x, y], [mx, my], [x2, y2], (i + 1) / n);
+    c.strokeStyle = C(o.bark[0], o.bark[1], o.bark[2]); c.lineWidth = lerp(w, w * 0.62, i / n); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+  c.strokeStyle = C(o.bark[0] + 6, o.bark[1] * 0.8, o.bark[2] + 15, 0.5); c.lineWidth = Math.max(0.4, w * 0.28);
+  c.beginPath(); c.moveTo(x - w * 0.22, y); c.quadraticCurveTo(mx - w * 0.22, my, x2 - w * 0.15, y2); c.stroke();
+  if (w > 3) { c.strokeStyle = C(o.bark[0], o.bark[1], o.bark[2] - 9, 0.5); c.lineWidth = 0.5; for (let i = 0; i < 4; i++) { const t = R(), p = qpt([x, y], [mx, my], [x2, y2], t); c.beginPath(); c.moveTo(p[0] + (R() - 0.3) * w * 0.4, p[1]); c.lineTo(p[0] + (R() - 0.3) * w * 0.4, p[1] - 4 - R() * 5); c.stroke(); } }
+  if (depth <= 0) { ends.push([x2, y2, ang]); return; }
+  const kids = depth > 1 && R() < (o.three || 0.4) ? 3 : 2;
+  for (let k = 0; k < kids; k++) { const off = (k / (kids - 1) - 0.5) * (o.fork || 1.25) + (R() - 0.5) * 0.3;
+    let a2 = ang + off; a2 = lerp(a2, -Math.PI / 2, o.up == null ? 0.18 : o.up);
+    branch(c, R, C, x2, y2, a2, len * (o.shrink || 0.74) * (0.85 + R() * 0.3), w * 0.62, depth - 1, o, ends); }
+  if (!top && depth >= 1) ends.push([mx, my, ang]);
+}
+function canopy(c, R, C, d, ends, o, cx, cy, rad) {
+  ends.sort((a, b) => a[1] - b[1] + (R() - 0.5) * 6);
+  const dens = o.dens == null ? 1 : o.dens;
+  const fruits = [];
+  for (const [ex, ey] of ends) {
+    if (dens > 0.8) { const g = c.createRadialGradient(ex, ey, 1, ex, ey, o.cr * 0.62);
+      g.addColorStop(0, C(o.lh + 8, o.ls, o.ll - 16, 0.8)); g.addColorStop(0.6, C(o.lh + 8, o.ls, o.ll - 16, 0.6)); g.addColorStop(1, C(o.lh + 8, o.ls, o.ll - 16, 0));
+      c.fillStyle = g; c.beginPath(); c.arc(ex, ey, o.cr * 0.62, 0, TAU); c.fill(); }
+    const n = Math.round(o.per * dens);
+    for (let i = 0; i < n; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * o.cr, lx = ex + Math.cos(a) * rr, ly = ey + Math.sin(a) * rr * 0.85;
+      const nx = (lx - cx) / rad, ny = (ly - cy) / rad, lit = -nx * 7 - ny * 12 + (R() - 0.5) * 9;
+      let rot = a + Math.PI / 2 + (R() - 0.5) * 1.2; if (d > 0.3) rot = lerp(rot, Math.PI + (R() - 0.5) * 0.7, Math.min(1, d));
+      leaf(c, lx, ly, rot, o.len * (0.75 + R() * 0.5), o.wid * (0.8 + R() * 0.4), C, o.lh + (R() - 0.5) * (o.lhv || 10), o.ls, o.ll + lit); }
+    if (o.fruit && R() < o.fruitP) fruits.push([ex + (R() - 0.5) * o.cr, ey + R() * o.cr * 0.7]);
+    if (o.blossom && dens > 0.3) for (let i = 0; i < o.blossomN; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * o.cr; o.blossom(ex + Math.cos(a) * rr, ey + Math.sin(a) * rr * 0.85); }
+  }
+  for (const [fx, fy] of fruits) { o.fruit(fx, fy); if (R() < 0.6) leaf(c, fx - 3, fy - 3, R() * 2 - 1, o.len, o.wid, C, o.lh, o.ls, o.ll + 6); }
+}
+function ball(c, x, y, r, C, h, s, l, sq) {
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+  g.addColorStop(0, C(h, s * 0.8, l + 22)); g.addColorStop(0.5, C(h, s, l)); g.addColorStop(1, C(h - 6, s, l - 20));
+  c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r * (sq || 1), r, 0.3, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(x - r * 0.35, y - r * 0.4, r * 0.2, r * 0.13, -0.6, 0, TAU); c.fill();
+}
+function tree(c, R, C, d, o) {
+  const ends = [];
+  branch(c, R, C, 0, 0, -Math.PI / 2 + (o.lean || 0), o.trunk, o.w, o.depth, o, ends, true);
+  let cx = 0, cy = 0, rad = 1; for (const e of ends) { cx += e[0]; cy += e[1]; } cx /= ends.length; cy /= ends.length; for (const e of ends) rad = Math.max(rad, Math.hypot(e[0] - cx, e[1] - cy) + o.cr);
+  if (o.depth >= 2) { ends.push([cx, cy - o.cr * 0.3, 0]); ends.push([cx - o.cr * 0.7, cy + o.cr * 0.2, 0]); ends.push([cx + o.cr * 0.7, cy + o.cr * 0.2, 0]); }
+  canopy(c, R, C, d, ends, o, cx, cy, rad);
+}
+
+// ---------- the twelve kinds ----------
+const G = { mint: [138, 46, 33], basil: [104, 56, 40], rose: [128, 40, 30], tulip: [118, 36, 42], sun: [100, 46, 38], lav: [95, 16, 52], jas: [140, 42, 28], hyd: [118, 44, 34] };
+const lg = (g, len, wid, gap, more) => Object.assign({ len, wid, gap, h: g[0], s: g[1], l: g[2] }, more || {});
+const st4 = (stage, a, b, c2, d2) => [0, a, b, c2, d2][stage];
+
+const PAINT = {
+  mint(c, R, C, d, stage) {
+    const heads = herb(c, R, C, d, { n: st4(stage, 3, 6, 9, 11), h: st4(stage, 20, 42, 62, 72), spread: st4(stage, 8, 20, 30, 34), sw: 1.6, sh: [128, 36, 34], leaf: lg(G.mint, 13, 5.5, 8, { pairs: true, ang: 1.05 }) });
+    if (stage === 4 && d < 0.8) for (const hd of heads) if (hd.z > 0.4) spike(c, hd.tip[0], hd.tip[1], hd.ang, 11, C, 285, 38, 68, R, 2.4);
+  },
+  basil(c, R, C, d, stage) {
+    const heads = herb(c, R, C, d, { n: st4(stage, 2, 4, 6, 7), h: st4(stage, 18, 38, 56, 64), spread: st4(stage, 6, 16, 24, 27), sw: 2, sh: [100, 40, 40], leaf: lg(G.basil, 17, 9.5, 11, { pairs: true, round: true, ang: 1.1 }) });
+    if (stage === 4 && d < 0.8) for (const hd of heads) spike(c, hd.tip[0], hd.tip[1], hd.ang, 13, C, 80, 25, 90, R, 2.6);
+  },
+  sunflower(c, R, C, d, stage) {
+    const heads = herb(c, R, C, d, { n: st4(stage, 1, 1, 2, 3), h: st4(stage, 28, 70, 118, 150), spread: st4(stage, 3, 6, 14, 20), sw: st4(stage, 2, 3, 4, 4.5), sh: [96, 42, 36], leaf: lg(G.sun, 30, 15, 17, { round: true, ang: 1.25, from: 0.12, to: 0.8 }) });
+    for (const hd of heads) { if (stage === 3) bud(c, hd.tip[0], hd.tip[1], hd.ang, 14, C, 48, G.sun);
+      if (stage === 4) { if (d > 0.8) { c.fillStyle = C(30, 50, 22); c.beginPath(); c.arc(hd.tip[0], hd.tip[1] + 4, 9, 0, TAU); c.fill(); } else sunflower(c, hd.tip[0], hd.tip[1] + d * 8, 23 - d * 5, C, R); } }
+  },
+  tulip(c, R, C, d, stage, v) {
+    const hue = [352, 28, 318, 48][v % 4];
+    const heads = herb(c, R, C, d, { n: st4(stage, 2, 3, 5, 6), h: st4(stage, 16, 36, 62, 74), spread: st4(stage, 5, 12, 20, 24), sw: 2.4, sh: [112, 36, 46], leaf: lg(G.tulip, 44, 7.5, 60, { from: 0.05, to: 0.1, ang: 0.4, grow: st4(stage, 0.4, 0.75, 1, 1) }) });
+    for (const hd of heads) { if (stage === 3) bud(c, hd.tip[0], hd.tip[1], hd.ang, 13, C, hue, G.tulip); if (stage === 4 && d < 0.85) tulip(c, hd.tip[0], hd.tip[1], hd.ang, 9.5, C, hue); }
+  },
+  hydrangea(c, R, C, d, stage, v) {
+    const heads = herb(c, R, C, d, { n: st4(stage, 3, 5, 7, 8), h: st4(stage, 18, 40, 62, 72), spread: st4(stage, 8, 20, 32, 38), sw: 2.2, sh: [110, 30, 34], leaf: lg(G.hyd, 22, 11, 12, { pairs: true, round: true, ang: 1.15 }) });
+    heads.sort((a, b) => a.tip[1] - b.tip[1]);
+    for (const hd of heads) { if (stage === 3) mophead(c, hd.tip[0], hd.tip[1], 7, C, R, 100); if (stage === 4 && d < 0.85) mophead(c, hd.tip[0], hd.tip[1] - 2, 15 - d * 4, C, R, v % 2 ? 318 : 226); }
+  },
+  jasmine(c, R, C, d, stage) {
+    const hh = st4(stage, 20, 52, 92, 112);
+    if (stage >= 2) { c.strokeStyle = 'hsl(30,32%,36%)'; c.lineWidth = 2.2; c.lineCap = 'round'; for (const sx of [-18, 0, 18]) { c.beginPath(); c.moveTo(sx, 0); c.lineTo(sx * 0.12, -hh - 12); c.stroke(); }
+      c.lineWidth = 1.4; for (let y = -18; y > -hh; y -= 22) { const w = 18 * (1 + y / (hh + 30)); c.beginPath(); c.moveTo(-w, y); c.lineTo(w, y + 3); c.stroke(); }
+      c.strokeStyle = 'hsla(34,40%,58%,.5)'; c.lineWidth = 0.6; for (const sx of [-18, 0, 18]) { c.beginPath(); c.moveTo(sx - 0.6, 0); c.lineTo(sx * 0.12 - 0.6, -hh - 12); c.stroke(); } }
+    const heads = herb(c, R, C, d, { n: st4(stage, 2, 5, 8, 10), h: hh, spread: st4(stage, 5, 12, 17, 20), sw: 1.4, sh: [120, 34, 30], leaf: lg(G.jas, 12, 4.6, 7, { pairs: true, ang: 1.0 }) });
+    if (stage >= 3 && d < 0.85) for (const hd of heads) { const n = stage === 4 ? 6 : 2; for (let i = 0; i < n; i++) { const p = qpt(hd.p0, hd.ctl, hd.tip, 0.3 + R() * 0.7); star5(c, p[0] + (R() - 0.5) * 12, p[1] + (R() - 0.5) * 8, stage === 4 ? 4.6 : 2.6, C, R); } }
+  },
+  rose(c, R, C, d, stage, v) {
+    const hue = [348, 4, 332, 38][v % 4];
+    const heads = herb(c, R, C, d, { n: st4(stage, 2, 4, 6, 8), h: st4(stage, 18, 44, 72, 86), spread: st4(stage, 6, 18, 28, 34), sw: 2.3, sh: [118, 34, 30], leaf: lg(G.rose, 14, 7, 10, { pairs: true, round: true, ang: 1.1 }) });
+    heads.sort((a, b) => a.z - b.z);
+    for (const hd of heads) { if (stage === 3) bud(c, hd.tip[0], hd.tip[1], hd.ang, 11, C, hue, G.rose);
+      if (stage === 4) { if (hd.z < 0.25) bud(c, hd.tip[0], hd.tip[1], hd.ang, 11, C, hue, G.rose); else if (d < 0.85) rose(c, hd.tip[0], hd.tip[1], 12.5 - d * 3, C, hue, R); else { c.fillStyle = C(hue, 40, 24); c.beginPath(); c.arc(hd.tip[0], hd.tip[1], 5, 0, TAU); c.fill(); } } }
+  },
+  lavender(c, R, C, d, stage) {
+    const heads = herb(c, R, C, d, { n: st4(stage, 4, 9, 16, 22), h: st4(stage, 16, 36, 60, 70), spread: st4(stage, 8, 20, 30, 36), sw: 1.1, sh: [95, 20, 50], leaf: lg(G.lav, 15, 2.2, 5, { pairs: true, ang: 0.55, to: 0.5 }) });
+    if (stage >= 3 && d < 0.88) for (const hd of heads) spike(c, hd.tip[0] - Math.cos(hd.ang) * 14, hd.tip[1] - Math.sin(hd.ang) * 14, hd.ang, stage === 4 ? 19 : 9, C, stage === 4 ? 266 : 240, stage === 4 ? 46 : 22, stage === 4 ? 56 : 58, R, 2.7);
+  },
+  aloe(c, R, C, d, stage) {
+    const n = st4(stage, 4, 8, 12, 15), L = st4(stage, 16, 34, 52, 60), arr = [];
+    for (let i = 0; i < n; i++) arr.push({ a: (i / (n - 1) - 0.5) * (2.2 + d * 0.9) + (R() - 0.5) * 0.2, z: R(), len: L * (0.7 + R() * 0.4) });
+    arr.sort((p, q) => Math.abs(q.a) - Math.abs(p.a) + (p.z - q.z) * 0.3);
+    for (const lf of arr) { c.save(); c.rotate(lf.a); const w = lf.len * 0.15 + 3, bend = (lf.a > 0 ? 1 : -1) * lf.len * (0.12 + d * 0.3);
+      const g = c.createLinearGradient(-w, 0, w, 0); g.addColorStop(0, C(152, 24, 58)); g.addColorStop(0.5, C(150, 26, 44)); g.addColorStop(1, C(156, 28, 30));
+      c.fillStyle = g; c.beginPath(); c.moveTo(-w, 0); c.quadraticCurveTo(-w * 0.9, -lf.len * 0.6, bend, -lf.len); c.quadraticCurveTo(w * 0.9, -lf.len * 0.55, w, 0); c.closePath(); c.fill();
+      c.fillStyle = C(140, 30, 80, 0.65); for (let k = 1; k < 9; k++) { const t = k / 9, yy = -lf.len * t, xx = w * (1 - t) * 0.95 + bend * t * t; c.beginPath(); c.arc(-xx + bend * t * t * 2 - bend * t * t, yy, 0.7, 0, TAU); c.arc(xx, yy, 0.7, 0, TAU); c.fill(); }
+      c.fillStyle = C(140, 20, 74, 0.35); for (let k = 0; k < 6; k++) { c.beginPath(); c.ellipse((R() - 0.5) * w, -lf.len * (0.1 + R() * 0.6), 1.3, 0.7, 0, 0, TAU); c.fill(); }
+      c.restore(); }
+    if (stage === 4 && d < 0.8) { stem(c, [0, -6], [4, -50], [3, -92], 2.2, 1.4, C, 28, 40, 40); for (let j = 0; j < 22; j++) { const t = j / 22, yy = -92 + t * 30, w = 2 + t * 6; for (const sdx of [-1, 1]) { c.fillStyle = C(18 + R() * 14, 88, 56 + R() * 8); c.beginPath(); c.ellipse(3 + sdx * w * R(), yy + R() * 2, 1.7, 3.6, sdx * 0.5, 0, TAU); c.fill(); } } }
+  },
+  lemon(c, R, C, d, stage) { fruitTree(c, R, C, d, stage, { bark: [28, 26, 30], lh: 112, ls: 48, ll: 34, len: 13, wid: 5.4, fruit: (x, y) => ball(c, x, y, 5.6, C, 52, 92, 56, 1.25), blossom: (x, y) => star5(c, x, y, 3.2, C, R) }); },
+  pomegranate(c, R, C, d, stage) { fruitTree(c, R, C, d, stage, { bark: [18, 28, 30], lh: 100, ls: 50, ll: 38, len: 11, wid: 3.6, fruit: (x, y) => { ball(c, x, y, 6.4, C, 356, 72, 44); c.fillStyle = C(20, 60, 32); c.beginPath(); c.moveTo(x - 2.2, y + 5.5); c.lineTo(x - 3, y + 9); c.lineTo(x, y + 7.4); c.lineTo(x + 3, y + 9); c.lineTo(x + 2.2, y + 5.5); c.fill(); }, blossom: (x, y) => { petalDisc(c, x, y, 3.4, 3, 0, C, 12, 90, 54); } }); },
+  olive(c, R, C, d, stage) { fruitTree(c, R, C, d, stage, { bark: [34, 14, 38], lh: 120, ls: 16, ll: 46, lhv: 26, len: 12, wid: 2.5, gnarl: true, fruit: (x, y) => ball(c, x, y, 2.7, C, R() < 0.5 ? 280 : 76, 30, 26, 0.75), blossom: (x, y) => { c.fillStyle = C(60, 40, 90, 0.9); c.beginPath(); c.arc(x, y, 1.2, 0, TAU); c.fill(); } }); },
+};
+function fruitTree(c, R, C, d, stage, o) {
+  if (stage === 1) { herb(c, R, C, d, { n: 1, h: 34, spread: 3, sw: 1.8, sh: o.bark, leaf: lg([o.lh, o.ls, o.ll], o.len, o.wid, 6, { pairs: true }) }); return; }
+  const k = stage - 2; // 0,1,2
+  tree(c, R, C, d, Object.assign({ trunk: [44, 66, 78][k], w: [4.5, 8, 11][k], depth: [2, 3, 3][k], shrink: 0.6, fork: o.gnarl ? 1.6 : 1.25, up: o.gnarl ? 0.1 : 0.2, lean: (R() - 0.5) * (o.gnarl ? 0.35 : 0.14),
+    cr: [17, 22, 25][k], per: [26, 30, 34][k], dens: d > 0.85 ? 0.16 : d > 0.5 ? 0.7 : 1, fruitP: stage === 4 && d < 0.8 ? 0.5 : 0, blossomN: stage === 3 && d < 0.6 ? 3 : 0 }, o, stage < 4 ? { fruit: null } : {}, stage !== 3 ? { blossom: null } : {}));
+}
+
+const KIND_SIZE = { lemon: [220, 250], pomegranate: [220, 250], olive: [220, 250], sunflower: [150, 210], jasmine: [150, 190] };
+const SPRITE_PX = 2.4;
+function spriteSize(kind) { return KIND_SIZE[kind] || [150, 170]; }
+
+// Paint one plant. stage 0..4. health ok|thirsty|wilt|dry. v is the plant's own number, so two roses differ.
+// Picture slots. When a finished picture of a kind is loaded it is used in place of the drawing:
+// one image per kind, four growth stages side by side (sprout, young, in bud, full bloom), clear background.
+const PICS = {};
+const PIC_LOOK = { ok: '', thirsty: 'saturate(.9)', wilt: 'saturate(.55) sepia(.3) brightness(.97)', dry: 'saturate(.25) sepia(.75) brightness(.72)' };
+function loadPictures(map, done) { for (const k of Object.keys(map)) { const img = new Image(); img.onload = () => { PICS[k] = img; done(k); }; img.src = map[k]; } }
+function paintPlant(canvas, kind, stage, health, v) {
+  const [W, H] = spriteSize(kind);
+  canvas.style.filter = '';
+  if (PICS[kind] && stage > 0) { const img = PICS[kind], sw = img.width / 4, k = Math.min(W / sw, (H - 6) / img.height) * [0, 0.45, 0.7, 0.92, 1][stage] / 1;
+    canvas.width = W * SPRITE_PX; canvas.height = H * SPRITE_PX; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    const c = canvas.getContext('2d'); c.setTransform(SPRITE_PX, 0, 0, SPRITE_PX, 0, 0); c.clearRect(0, 0, W, H);
+    const kk = Math.min(W / sw, (H - 6) / img.height); c.drawImage(img, sw * (stage - 1), 0, sw, img.height, (W - sw * kk) / 2, H - 6 - img.height * kk, sw * kk, img.height * kk);
+    canvas.style.filter = PIC_LOOK[health]; return; }
+  canvas.width = W * SPRITE_PX; canvas.height = H * SPRITE_PX; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  const c = canvas.getContext('2d'); c.setTransform(SPRITE_PX, 0, 0, SPRITE_PX, 0, 0); c.clearRect(0, 0, W, H);
+  c.translate(W / 2, H - 9);
+  const R = mkRng(1000 + v * 7919 + kind.length * 131 + kind.charCodeAt(0) * 17), C = tone(health), d = DROOP[health];
+  mound(c, R, stage === 0 ? 17 : 24);
+  if (stage > 0 && !KIND_SIZE[kind]) c.scale(1.3, 1.3); else if (stage > 0 && (kind === 'sunflower' || kind === 'jasmine')) c.scale(1.12, 1.12);
+  if (stage === 0) { if (health !== 'dry') { stem(c, [0, 0], [1, -5], [2, -9], 1.3, 0.9, C, 100, 45, 50); leaf(c, 2, -9, -0.9, 6, 2.6, C, 104, 55, 48, true); leaf(c, 2, -9, 0.9, 6, 2.6, C, 104, 55, 44, true); } return; }
+  PAINT[kind](c, R, C, d, stage, v);
+}
+
+// The great tree. size 0..5, season spring|summer|autumn|winter.
+function paintGreatTree(canvas, size, season) {
+  const W = 460, H = 440, px = 2;
+  canvas.width = W * px; canvas.height = H * px; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  const c = canvas.getContext('2d'); c.setTransform(px, 0, 0, px, 0, 0); c.clearRect(0, 0, W, H); c.translate(W / 2, H - 14);
+  const R = mkRng(4242), C = tone('ok');
+  const P = { spring: { lh: 96, ls: 52, ll: 46, dens: 0.8 }, summer: { lh: 122, ls: 46, ll: 33, dens: 1 }, autumn: { lh: 34, ls: 78, ll: 46, lhv: 44, dens: 0.85 }, winter: { lh: 40, ls: 30, ll: 40, dens: 0.07 } }[season];
+  // roots
+  const rootW = [3, 5, 8, 12, 16, 20][size];
+  if (size > 0) for (const sx of [-1, 1]) { c.fillStyle = 'hsl(24,26%,24%)'; c.beginPath(); c.moveTo(sx * rootW * 0.4, -8); c.quadraticCurveTo(sx * rootW * 0.9, -1, sx * rootW * 1.9, 2); c.lineTo(sx * rootW * 0.2, 2); c.fill(); }
+  tree(c, R, C, 0, Object.assign({ bark: [24, 24, 27], trunk: [26, 46, 70, 92, 104, 112][size], w: [2.5, 6, 11, 17, 23, 28][size], depth: [1, 2, 3, 4, 4, 5][size], shrink: [0.7, 0.72, 0.74, 0.76, 0.79, 0.74][size], fork: 1.2, up: 0.14, three: 0.5, lean: 0.03,
+    cr: [8, 14, 18, 22, 25, 26][size], per: [10, 20, 26, 28, 30, 30][size], len: [8, 10, 11, 12, 12, 12][size], wid: [3.4, 4.2, 4.6, 5, 5, 5][size],
+    blossom: season === 'spring' ? (x, y) => { c.fillStyle = `hsla(${340 + R() * 16},70%,${86 + R() * 10}%,.95)`; c.beginPath(); c.arc(x, y, 1.6 + R() * 1.2, 0, TAU); c.fill(); } : null, blossomN: 9 }, P));
+}
+</script>
+<script>// The garden sample: the garden itself, painted once into one canvas. Plants are separate, on top.
+'use strict';
+const SW = 900, SH = 850, WALL_TOP = 210, WALL_BASE = 322;
+// The ground was first laid out 338 deep; Y() stretches it so a phone held upright shows the whole garden's depth.
+const Y = (y) => WALL_BASE + (y - 262) * 1.55;
+const depthScale = (y) => 0.52 + (y - Y(300)) / (Y(560) - Y(300)) * 0.5;
+const POOL_Y = Y(420), POOL_STRETCH = 1.28;
+
+// Where things can be planted. type: bed (flowers and herbs), tree (orchard), pot (glasshouse).
+const SPOTS = [
+  { id: 'a1', place: 'start', type: 'bed', x: 215, y: 486 }, { id: 'a2', place: 'start', type: 'bed', x: 300, y: 486 },
+  { id: 'a3', place: 'start', type: 'bed', x: 600, y: 486 }, { id: 'a4', place: 'start', type: 'bed', x: 685, y: 486 },
+  { id: 'h1', place: 'herb', type: 'bed', x: 112, y: 556 }, { id: 'h2', place: 'herb', type: 'bed', x: 200, y: 556 },
+  { id: 'r1', place: 'rose', type: 'bed', x: 236, y: 394 }, { id: 'r2', place: 'rose', type: 'bed', x: 306, y: 394 },
+  { id: 'r3', place: 'rose', type: 'bed', x: 594, y: 394 }, { id: 'r4', place: 'rose', type: 'bed', x: 664, y: 394 },
+  { id: 'o1', place: 'orchard', type: 'tree', x: 205, y: 322 }, { id: 'o2', place: 'orchard', type: 'tree', x: 312, y: 318 },
+  { id: 'o3', place: 'orchard', type: 'tree', x: 588, y: 318 }, { id: 'o4', place: 'orchard', type: 'tree', x: 692, y: 322 },
+  { id: 'g1', place: 'glass', type: 'pot', x: 768, y: 436 }, { id: 'g2', place: 'glass', type: 'pot', x: 820, y: 450 }, { id: 'g3', place: 'glass', type: 'pot', x: 872, y: 436 },
+];
+const BEDS = [['start', 215, 300, 486], ['start', 600, 685, 486], ['herb', 112, 200, 556], ['rose', 236, 306, 394], ['rose', 594, 664, 394]];
+const LANTERNS = [[300, 470], [600, 470], [330, 366], [570, 366], [150, 470], [750, 505]].map(([x, y]) => [x, Y(y)]);
+for (const sp of SPOTS) sp.y = Y(sp.y);
+for (const b of BEDS) b[3] = Y(b[3]);
+
+const SKY = {
+  morning: { top: [205, 62, 74], bot: [32, 85, 88], sun: [690, 120, 'rgba(255,244,214,', 190], cloud: 'rgba(255,250,240,' },
+  day: { top: [208, 64, 62], bot: [196, 62, 86], sun: [640, 40, 'rgba(255,255,240,', 150], cloud: 'rgba(255,255,255,' },
+  evening: { top: [232, 42, 52], bot: [26, 92, 72], sun: [170, 190, 'rgba(255,196,120,', 260], cloud: 'rgba(255,205,170,' },
+  night: { top: [228, 55, 26], bot: [222, 46, 46], sun: [690, 66, 'rgba(220,230,255,', 70], cloud: 'rgba(170,185,230,' },
+};
+const LAWN = { spring: [96, 44, 0], summer: [100, 38, -3], autumn: [76, 36, -2], winter: [92, 20, 3] };
+
+function rquad(c, xl, xr, yt, yb, inset, r) { // a rounded quad, narrower at the back
+  c.beginPath(); c.moveTo(xl + inset + r, yt); c.lineTo(xr - inset - r, yt); c.quadraticCurveTo(xr - inset, yt, xr - inset * 0.6, yt + r);
+  c.lineTo(xr, yb - r); c.quadraticCurveTo(xr, yb, xr - r, yb); c.lineTo(xl + r, yb); c.quadraticCurveTo(xl, yb, xl, yb - r); c.lineTo(xl + inset * 0.6, yt + r); c.quadraticCurveTo(xl + inset, yt, xl + inset + r, yt); c.closePath();
+}
+function speck(c, R, n, x0, y0, w, h, fn) { for (let i = 0; i < n; i++) fn(x0 + R() * w, y0 + R() * h, R); }
+
+function paintBackdrop(canvas, o) {
+  const px = 2; canvas.width = SW * px; canvas.height = SH * px;
+  const c = canvas.getContext('2d'); c.setTransform(px, 0, 0, px, 0, 0);
+  const R = mkRng(77), sky = SKY[o.tod], C = tone('ok'), night = o.tod === 'night';
+  // ---- sky
+  let g = c.createLinearGradient(0, 0, 0, WALL_BASE); g.addColorStop(0, `hsl(${sky.top})`.replace(/,(\d+),(\d+)\)/, ',$1%,$2%)')); g.addColorStop(1, `hsl(${sky.bot})`.replace(/,(\d+),(\d+)\)/, ',$1%,$2%)'));
+  c.fillStyle = g; c.fillRect(0, 0, SW, WALL_BASE);
+  if (night) speck(c, R, 150, 0, 0, SW, 150, (x, y, r) => { c.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.7})`; c.beginPath(); c.arc(x, y, 0.4 + r() * 0.8, 0, TAU); c.fill(); });
+  g = c.createRadialGradient(sky.sun[0], sky.sun[1], 2, sky.sun[0], sky.sun[1], sky.sun[3]); g.addColorStop(0, sky.sun[2] + '.95)'); g.addColorStop(0.12, sky.sun[2] + (night ? '.5)' : '.7)')); g.addColorStop(1, sky.sun[2] + '0)');
+  c.fillStyle = g; c.fillRect(0, 0, SW, WALL_BASE);
+  if (night) { c.fillStyle = '#f4f1e4'; c.beginPath(); c.arc(690, 66, 15, 0, TAU); c.fill(); c.fillStyle = `hsl(${sky.top[0]},50%,30%)`; c.beginPath(); c.arc(697, 61, 13, 0, TAU); c.fill(); }
+  for (let k = 0; k < 5; k++) { const cx = 60 + R() * 800, cy = 30 + R() * 140, n = 7 + (R() * 5 | 0);
+    for (let i = 0; i < n; i++) { const x = cx + (R() - 0.5) * 150, y = cy + (R() - 0.5) * 16, r = 18 + R() * 28; g = c.createRadialGradient(x, y - r * 0.2, 1, x, y, r); g.addColorStop(0, sky.cloud + (night ? '.18)' : '.55)')); g.addColorStop(1, sky.cloud + '0)'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r * 1.5, r * 0.7, 0, 0, TAU); c.fill(); } }
+  // ---- trees beyond the wall
+  const far = (x, top, w) => { let gg = c.createLinearGradient(x - w, 0, x + w, 0); gg.addColorStop(0, 'hsl(150,30%,25%)'); gg.addColorStop(1, 'hsl(158,34%,13%)'); c.fillStyle = gg; c.beginPath(); c.moveTo(x, top); c.bezierCurveTo(x - w * 1.2, lerp(top, WALL_BASE, 0.45), x - w * 1.1, WALL_BASE - 20, x - w * 0.6, WALL_BASE); c.lineTo(x + w * 0.6, WALL_BASE); c.bezierCurveTo(x + w * 1.1, WALL_BASE - 20, x + w * 1.2, lerp(top, WALL_BASE, 0.45), x, top); c.fill(); for (let i = 0; i < 420; i++) { const t = R(), yy = lerp(top + 4, WALL_BASE, t), ww = w * Math.min(1, 0.15 + t * 1.6) * 0.95, xx = x + (R() - 0.5) * ww * 2, lit = (x - xx) / ww * 7;
+      c.strokeStyle = `hsl(${150 + R() * 14},${30 + R() * 10}%,${19 + lit + R() * 7}%)`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx + (R() - 0.5) * 3, yy - 5 - R() * 5); c.stroke(); } };
+  for (const [x, top, w] of [[36, 116, 13], [70, 150, 11], [262, 138, 12], [640, 130, 12], [668, 158, 10], [846, 112, 14], [880, 146, 11]]) far(x, top, w);
+  const puff = (x, y, r, h) => { c.fillStyle = `hsl(${h + 10},34%,20%)`; c.beginPath(); c.ellipse(x, y + 4, r * 1.25, r * 0.8, 0, 0, TAU); c.fill(); for (let i = 0; i < 520; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * r, lx = x + Math.cos(a) * rr * 1.3, ly = y + Math.sin(a) * rr * 0.8; leaf(c, lx, ly, (R() - 0.5) * 2.4, 6, 2.6, C, h + R() * 14, 36, 30 - (lx - x) / r * 6 - (ly - y) / r * 9 + R() * 6); } };
+  puff(150, 188, 30, 108); puff(190, 198, 22, 96); puff(760, 184, 32, 112); puff(540, 202, 18, 100);
+  // haze over what is far
+  g = c.createLinearGradient(0, 90, 0, WALL_TOP); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, night ? 'rgba(90,110,170,.25)' : 'rgba(255,248,235,.28)'); c.fillStyle = g; c.fillRect(0, 90, SW, WALL_TOP - 90);
+
+  // ---- the wall
+  g = c.createLinearGradient(0, WALL_TOP, 0, WALL_BASE); g.addColorStop(0, 'hsl(36,48%,81%)'); g.addColorStop(0.7, 'hsl(31,44%,72%)'); g.addColorStop(1, 'hsl(27,38%,62%)');
+  c.fillStyle = g; c.fillRect(0, WALL_TOP, SW, WALL_BASE - WALL_TOP);
+  speck(c, R, 90, 0, WALL_TOP, SW, 112, (x, y, r) => { c.fillStyle = r() < 0.5 ? 'rgba(120,80,40,.045)' : 'rgba(255,250,235,.06)'; c.beginPath(); c.ellipse(x, y, 10 + r() * 40, 5 + r() * 16, r(), 0, TAU); c.fill(); });
+  speck(c, R, 2600, 0, WALL_TOP, SW, 112, (x, y, r) => { c.fillStyle = r() < 0.5 ? 'rgba(90,60,30,.07)' : 'rgba(255,255,245,.09)'; c.fillRect(x, y, 1, 1); });
+  for (let i = 0; i < 26; i++) { const x = R() * SW, y = WALL_TOP + 8 + R() * 60; c.strokeStyle = 'rgba(110,75,45,.13)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (R() - 0.5) * 6, y + 10 + R() * 30); c.stroke(); }
+  // arched niches
+  for (let x = 50; x < SW; x += 100) { if (Math.abs(x - 450) < 10 || (Math.abs(x - 750) < 10)) continue; const w = 24, top = WALL_TOP + 46;
+    c.beginPath(); c.moveTo(x - w, WALL_BASE - 10); c.lineTo(x - w, top); c.quadraticCurveTo(x - w, top - 30, x, top - 36); c.quadraticCurveTo(x + w, top - 30, x + w, top); c.lineTo(x + w, WALL_BASE - 10); c.closePath();
+    g = c.createLinearGradient(x - w, 0, x + w, 0); g.addColorStop(0, 'hsl(26,36%,50%)'); g.addColorStop(0.45, 'hsl(28,38%,60%)'); g.addColorStop(1, 'hsl(30,40%,66%)'); c.fillStyle = g; c.fill();
+    c.save(); c.clip(); g = c.createLinearGradient(0, top - 36, 0, top + 10); g.addColorStop(0, 'rgba(70,40,20,.38)'); g.addColorStop(1, 'rgba(70,40,20,0)'); c.fillStyle = g; c.fillRect(x - w, top - 36, w * 2, 50); c.restore();
+    c.strokeStyle = 'rgba(255,246,225,.7)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x + w + 0.8, WALL_BASE - 10); c.lineTo(x + w + 0.8, top); c.quadraticCurveTo(x + w, top - 30, x + 2, top - 36.6); c.stroke(); }
+  // the gate
+  { const x = 750, w = 30, top = WALL_TOP + 40; c.fillStyle = 'hsl(34,30%,84%)'; c.beginPath(); c.moveTo(x - w - 7, WALL_BASE); c.lineTo(x - w - 7, top); c.quadraticCurveTo(x - w - 7, top - 42, x, top - 48); c.quadraticCurveTo(x + w + 7, top - 42, x + w + 7, top); c.lineTo(x + w + 7, WALL_BASE); c.fill();
+    c.beginPath(); c.moveTo(x - w, WALL_BASE); c.lineTo(x - w, top); c.quadraticCurveTo(x - w, top - 34, x, top - 40); c.quadraticCurveTo(x + w, top - 34, x + w, top); c.lineTo(x + w, WALL_BASE); c.closePath();
+    if (o.open.gate) { g = c.createLinearGradient(0, top - 40, 0, WALL_BASE); g.addColorStop(0, night ? '#31467d' : '#dff0ff'); g.addColorStop(0.55, night ? '#2c4a52' : '#cfe7b0'); g.addColorStop(1, night ? '#1f3a30' : '#86b45e'); c.fillStyle = g; c.fill();
+      c.save(); c.clip(); for (let i = 0; i < 60; i++) leaf(c, x - w + R() * w * 2, top + 6 + R() * 40, R() * TAU, 7, 3, C, 100 + R() * 30, 45, 40 + R() * 16); c.fillStyle = 'hsl(24,40%,22%)'; c.fillRect(x - w, top - 40, 13, 130); c.restore(); }
+    else { g = c.createLinearGradient(x - w, 0, x + w, 0); g.addColorStop(0, 'hsl(24,42%,24%)'); g.addColorStop(0.5, 'hsl(24,44%,31%)'); g.addColorStop(1, 'hsl(22,42%,22%)'); c.fillStyle = g; c.fill();
+      c.save(); c.clip(); c.strokeStyle = 'rgba(20,10,5,.5)'; c.lineWidth = 0.8; for (let xx = x - w + 10; xx < x + w; xx += 10) { c.beginPath(); c.moveTo(xx, top - 40); c.lineTo(xx, WALL_BASE); c.stroke(); }
+      c.fillStyle = 'hsl(40,30%,20%)'; for (const yy of [top - 6, top + 34]) { c.fillRect(x - w, yy, w * 2, 4); } c.fillStyle = 'hsl(42,55%,58%)'; c.beginPath(); c.arc(x - 4, top + 22, 2, 0, TAU); c.arc(x + 4, top + 22, 2, 0, TAU); c.fill(); c.restore(); } }
+  // coping tiles and plinth
+  for (let x = -4; x < SW; x += 9) { g = c.createLinearGradient(0, WALL_TOP - 11, 0, WALL_TOP + 3); const l = 44 + R() * 12; g.addColorStop(0, `hsl(${14 + R() * 8},52%,${l + 12}%)`); g.addColorStop(1, `hsl(14,50%,${l - 10}%)`); c.fillStyle = g; c.beginPath(); c.moveTo(x, WALL_TOP + 3); c.lineTo(x, WALL_TOP - 6); c.quadraticCurveTo(x + 4.5, WALL_TOP - 14, x + 9, WALL_TOP - 6); c.lineTo(x + 9, WALL_TOP + 3); c.fill(); }
+  g = c.createLinearGradient(0, WALL_TOP + 3, 0, WALL_TOP + 16); g.addColorStop(0, 'rgba(70,40,20,.36)'); g.addColorStop(1, 'rgba(70,40,20,0)'); c.fillStyle = g; c.fillRect(0, WALL_TOP + 3, SW, 13);
+  g = c.createLinearGradient(0, WALL_BASE - 12, 0, WALL_BASE); g.addColorStop(0, 'hsl(30,22%,62%)'); g.addColorStop(1, 'hsl(28,22%,46%)'); c.fillStyle = g; c.fillRect(0, WALL_BASE - 12, 720, 12); c.fillRect(780, WALL_BASE - 12, 120, 12);
+  c.strokeStyle = 'rgba(60,40,20,.25)'; c.lineWidth = 0.6; for (let x = 0; x < SW; x += 22) { c.beginPath(); c.moveTo(x + R() * 4, WALL_BASE - 12); c.lineTo(x + R() * 4, WALL_BASE); c.stroke(); }
+  // climbers on the wall
+  const ivyHue = o.season === 'autumn' ? 14 : 118, ivyS = o.season === 'autumn' ? 62 : 40;
+  for (const [x, w, drop] of [[18, 55, 80], [395, 40, 46], [470, 60, 60], [868, 60, 90], [560, 30, 36]]) for (let i = 0; i < 190; i++) { const t = R(), xx = x + (R() - 0.5) * w * (1.4 - t), yy = WALL_TOP - 6 + t * t * drop + R() * 10; leaf(c, xx, yy, Math.PI + (R() - 0.5) * 1.6, 7 + R() * 3, 3.6, C, ivyHue + R() * 24 - 6, ivyS, 26 + R() * 16 - (xx - x) / w * 5); }
+
+  // ---- the lawn
+  const [lh, ls, ll] = LAWN[o.season];
+  g = c.createLinearGradient(0, WALL_BASE, 0, SH); g.addColorStop(0, `hsl(${lh - 8},${ls - 6}%,${50 + ll}%)`); g.addColorStop(0.3, `hsl(${lh},${ls}%,${42 + ll}%)`); g.addColorStop(1, `hsl(${lh + 6},${ls + 4}%,${29 + ll}%)`);
+  c.fillStyle = g; c.fillRect(0, WALL_BASE, SW, SH - WALL_BASE);
+  c.save(); c.beginPath(); c.rect(0, WALL_BASE, SW, SH - WALL_BASE); c.clip();
+  for (let k = -14; k < 15; k += 2) { c.fillStyle = 'rgba(255,255,220,.05)'; c.beginPath(); c.moveTo(450, 150); c.lineTo(450 + k * 120, SH + 40); c.lineTo(450 + (k + 1) * 120, SH + 40); c.fill(); }
+  speck(c, R, 30, 0, WALL_BASE, SW, 530, (x, y, r) => { g = c.createRadialGradient(x, y, 2, x, y, 80); const d = r() < 0.5; g.addColorStop(0, d ? 'rgba(20,50,10,.12)' : 'rgba(240,250,170,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 90, 26, 0, 0, TAU); c.fill(); });
+  for (let i = 0; i < 15000; i++) { const t = Math.pow(R(), 0.75), y = WALL_BASE + 2 + t * (SH - WALL_BASE), x = R() * SW, s = depthScale(y), len = (2 + R() * 5) * s;
+    c.strokeStyle = `hsla(${lh - 12 + R() * 30},${ls + R() * 14}%,${lerp(52, 30, t) + ll + (R() - 0.5) * 16}%,.8)`; c.lineWidth = 0.6 + s * 0.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (R() - 0.5) * 3 * s, y - len); c.stroke(); }
+  if (o.season === 'spring' || o.season === 'summer') speck(c, R, 230, 0, WALL_BASE + 20, SW, 500, (x, y, r) => { const s = depthScale(y); c.fillStyle = r() < 0.7 ? 'rgba(255,255,250,.95)' : 'rgba(255,225,90,.95)'; c.beginPath(); c.arc(x, y, 0.9 * s + 0.3, 0, TAU); c.fill(); });
+  if (o.season === 'autumn') speck(c, R, 380, 0, WALL_BASE + 10, SW, 510, (x, y, r) => { const s = depthScale(y); leaf(c, x, y, r() * TAU, 5 * s, 2 * s, C, 20 + r() * 30, 75, 46 + r() * 10); });
+  g = c.createLinearGradient(0, WALL_BASE, 0, WALL_BASE + 34); g.addColorStop(0, 'rgba(20,35,15,.42)'); g.addColorStop(1, 'rgba(20,35,15,0)'); c.fillStyle = g; c.fillRect(0, WALL_BASE, SW, 34);
+  c.restore();
+
+  // ---- terrace and path
+  const PX = 450, PY = 420, PB = 420 + (SH - POOL_Y) / POOL_STRETCH + 2;
+  c.save(); c.translate(0, POOL_Y); c.scale(1, POOL_STRETCH); c.translate(0, -420);
+  const stone = (y0, y1) => { const gg = c.createLinearGradient(0, y0, 0, y1); gg.addColorStop(0, 'hsl(36,30%,76%)'); gg.addColorStop(1, 'hsl(32,28%,62%)'); return gg; };
+  c.fillStyle = 'rgba(30,40,15,.25)'; c.beginPath(); c.ellipse(PX, PY + 5, 186, 74, 0, 0, TAU); c.fill();
+  c.fillStyle = stone(PY - 70, PY + 70); c.beginPath(); c.ellipse(PX, PY, 182, 70, 0, 0, TAU); c.fill();
+  c.beginPath(); c.moveTo(PX - 42, PY + 60); c.lineTo(PX + 42, PY + 60); c.lineTo(PX + 70, PB); c.lineTo(PX - 70, PB); c.closePath(); c.fillStyle = stone(PY + 60, PB); c.fill();
+  c.save(); c.beginPath(); c.ellipse(PX, PY, 182, 70, 0, 0, TAU); c.moveTo(PX - 42, PY + 60); c.lineTo(PX + 42, PY + 60); c.lineTo(PX + 70, PB); c.lineTo(PX - 70, PB); c.clip();
+  c.strokeStyle = 'rgba(90,65,40,.3)'; c.lineWidth = 0.8;
+  for (const f of [0.72, 0.86]) { c.beginPath(); c.ellipse(PX, PY, 182 * f, 70 * f, 0, 0, TAU); c.stroke(); }
+  for (let k = 0; k < 40; k++) { const a = k / 40 * TAU + (k % 2) * 0.05; c.beginPath(); c.moveTo(PX + Math.cos(a) * 182 * 0.6, PY + Math.sin(a) * 70 * 0.6); c.lineTo(PX + Math.cos(a) * 190, PY + Math.sin(a) * 74); c.stroke(); }
+  for (let y = PY + 66, row = 0; y < PB; y += 9 + row * 1.2, row++) { c.beginPath(); c.moveTo(PX - 80, y); c.lineTo(PX + 80, y); c.stroke(); const n = 5; for (let k = 0; k < n; k++) { const xx = PX + ((k + (row % 2) * 0.5) / n - 0.5) * (90 + (y - PY - 60) * 0.5); c.beginPath(); c.moveTo(xx, y); c.lineTo(xx + (xx - PX) * 0.03, y + 9 + row * 1.2); c.stroke(); } }
+  speck(c, R, 1800, PX - 190, PY - 74, 380, 260, (x, y, r) => { c.fillStyle = r() < 0.5 ? 'rgba(80,55,30,.08)' : 'rgba(255,250,235,.12)'; c.fillRect(x, y, 1.2, 1); });
+  c.restore();
+  // moss in the joints, grass over the edge
+  for (let i = 0; i < 240; i++) { const a = R() * TAU, x = PX + Math.cos(a) * 183, y = PY + Math.sin(a) * 71, s = depthScale(y); c.strokeStyle = `hsla(${lh - 6 + R() * 20},${ls + 6}%,${34 + R() * 16}%,.9)`; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x, y + 2); c.lineTo(x + (R() - 0.5) * 4, y - 3 - R() * 5 * s); c.stroke(); }
+
+  c.restore();
+
+  // ---- the great tree's shade
+  const tr = [10, 26, 52, 90, 128, 160][o.treeSize];
+  const TY = Y(306);
+  g = c.createRadialGradient(462, TY, 2, 462, TY, tr); g.addColorStop(0, 'rgba(15,30,10,.42)'); g.addColorStop(1, 'rgba(15,30,10,0)');
+  c.save(); c.translate(0, TY); c.scale(1, 0.3); c.translate(0, -TY); c.fillStyle = g; c.beginPath(); c.arc(462, TY, tr, 0, TAU); c.fill(); c.restore();
+
+  c.save(); c.translate(0, POOL_Y); c.scale(1, POOL_STRETCH); c.translate(0, -420);
+  // ---- pool
+  const rimTop = (rx, ry, y) => { c.beginPath(); c.ellipse(PX, y, rx, ry, 0, 0, TAU); };
+  c.fillStyle = 'rgba(40,30,15,.3)'; rimTop(116, 46, PY + 12); c.fill();
+  g = c.createLinearGradient(PX - 110, 0, PX + 110, 0); g.addColorStop(0, 'hsl(34,24%,70%)'); g.addColorStop(0.5, 'hsl(32,24%,58%)'); g.addColorStop(1, 'hsl(30,24%,44%)'); c.fillStyle = g; rimTop(110, 42, PY + 9); c.fill();
+  g = c.createLinearGradient(0, PY - 42, 0, PY + 42); g.addColorStop(0, 'hsl(38,32%,90%)'); g.addColorStop(1, 'hsl(34,28%,76%)'); c.fillStyle = g; rimTop(110, 42, PY); c.fill();
+  c.strokeStyle = 'rgba(90,65,40,.28)'; c.lineWidth = 0.7; for (let k = 0; k < 28; k++) { const a = k / 28 * TAU; c.beginPath(); c.moveTo(PX + Math.cos(a) * 97, PY + Math.sin(a) * 34); c.lineTo(PX + Math.cos(a) * 110, PY + Math.sin(a) * 42); c.stroke(); }
+  c.save(); rimTop(96, 33.5, PY + 1); c.clip();
+  if (o.open.pool) {
+    g = c.createLinearGradient(0, PY - 34, 0, PY + 36); g.addColorStop(0, night ? 'hsl(222,45%,22%)' : `hsl(${sky.top[0] - 8},48%,${Math.min(74, sky.bot[2] - 14)}%)`); g.addColorStop(0.5, night ? 'hsl(205,50%,20%)' : 'hsl(186,46%,44%)'); g.addColorStop(1, night ? 'hsl(190,50%,14%)' : 'hsl(178,52%,30%)');
+    c.fillStyle = g; c.fillRect(PX - 100, PY - 36, 200, 76);
+    g = c.createRadialGradient(PX, PY - 30, 2, PX, PY - 30, 70); g.addColorStop(0, 'rgba(20,60,30,.5)'); g.addColorStop(1, 'rgba(20,60,30,0)'); c.fillStyle = g; c.fillRect(PX - 100, PY - 36, 200, 76);
+    for (let i = 0; i < 34; i++) { const x = PX + (R() - 0.5) * 180, y = PY - 26 + R() * 56, w = 6 + R() * 16; c.strokeStyle = `rgba(255,255,255,${0.12 + R() * 0.3})`; c.lineWidth = 0.8; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x, y - 1.6, x + w, y); c.stroke(); }
+    for (const [x, y] of [[PX - 60, PY + 16], [PX - 44, PY + 21], [PX + 62, PY + 12], [PX + 30, PY + 24]]) { c.fillStyle = 'hsl(120,42%,30%)'; c.beginPath(); c.ellipse(x, y, 9, 3.6, 0, 0.3, TAU); c.lineTo(x, y); c.fill(); c.fillStyle = 'hsla(120,45%,45%,.6)'; c.beginPath(); c.ellipse(x - 2, y - 0.8, 5, 1.6, 0, 0, TAU); c.fill(); }
+    c.fillStyle = 'hsl(330,70%,82%)'; for (const [x, y] of [[PX - 52, PY + 17], [PX + 46, PY + 16]]) for (let k = 0; k < 7; k++) { c.beginPath(); c.ellipse(x + (k - 3) * 1.6, y - 2 - (3 - Math.abs(k - 3)) * 0.9, 1.6, 3.2, (k - 3) * 0.3, 0, TAU); c.fill(); }
+  } else { c.fillStyle = 'hsl(32,22%,56%)'; c.fillRect(PX - 100, PY - 36, 200, 76); c.strokeStyle = 'rgba(70,50,30,.35)'; c.lineWidth = 0.6; for (let i = 0; i < 16; i++) { let x = PX + (R() - 0.5) * 150, y = PY + (R() - 0.5) * 40; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (R() - 0.5) * 30; y += (R() - 0.5) * 12; c.lineTo(x, y); } c.stroke(); }
+    for (let i = 0; i < 26; i++) leaf(c, PX + (R() - 0.5) * 160, PY + (R() - 0.5) * 44, R() * TAU, 5, 2, C, 30 + R() * 20, 50, 40); }
+  g = c.createLinearGradient(0, PY - 34, 0, PY - 16); g.addColorStop(0, 'rgba(30,20,10,.5)'); g.addColorStop(1, 'rgba(30,20,10,0)'); c.fillStyle = g; c.fillRect(PX - 100, PY - 36, 200, 22);
+  c.restore();
+  // fountain
+  { const fx = PX, fy = PY + 2; const cyl = (y0, y1, w0, w1) => { const gg = c.createLinearGradient(fx - w0, 0, fx + w0, 0); gg.addColorStop(0, 'hsl(36,26%,86%)'); gg.addColorStop(0.5, 'hsl(34,24%,70%)'); gg.addColorStop(1, 'hsl(30,22%,50%)'); c.fillStyle = gg; c.beginPath(); c.moveTo(fx - w0, y0); c.lineTo(fx - w1, y1); c.lineTo(fx + w1, y1); c.lineTo(fx + w0, y0); c.fill(); };
+    const bowl = (y, rx, ry) => { const gg = c.createLinearGradient(fx - rx, 0, fx + rx, 0); gg.addColorStop(0, 'hsl(36,26%,84%)'); gg.addColorStop(1, 'hsl(30,22%,48%)'); c.fillStyle = gg; c.beginPath(); c.ellipse(fx, y, rx, ry * 1.9, 0, 0, Math.PI); c.fill(); c.fillStyle = 'hsl(38,30%,90%)'; c.beginPath(); c.ellipse(fx, y, rx, ry, 0, 0, TAU); c.fill(); c.fillStyle = o.open.pool ? (night ? 'hsl(210,40%,30%)' : 'hsl(190,45%,62%)') : 'hsl(32,20%,60%)'; c.beginPath(); c.ellipse(fx, y, rx * 0.86, ry * 0.72, 0, 0, TAU); c.fill(); };
+    c.fillStyle = 'rgba(20,40,40,.3)'; c.beginPath(); c.ellipse(fx + 3, fy + 2, 17, 5, 0, 0, TAU); c.fill();
+    cyl(fy - 22, fy, 5, 9); bowl(fy - 24, 27, 6); cyl(fy - 44, fy - 25, 3, 5); bowl(fy - 45, 14, 3.4); cyl(fy - 56, fy - 46, 1.8, 2.6);
+    if (o.open.pool) { c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 0.9; for (let k = -5; k <= 5; k++) { c.beginPath(); c.moveTo(fx + k * 2.5, fy - 44); c.quadraticCurveTo(fx + k * 3, fy - 36, fx + k * 3.3, fy - 26); c.stroke(); c.beginPath(); c.moveTo(fx + k * 5, fy - 22); c.quadraticCurveTo(fx + k * 5.6, fy - 12, fx + k * 5.9, fy + 1); c.stroke(); } } }
+
+  c.restore();
+
+  // ---- beds
+  for (const [place, x1, x2, y] of BEDS) { if (!o.open[place]) continue; const s = depthScale(y), xl = x1 - 50 * s, xr = x2 + 50 * s, yt = y - 23 * s, yb = y + 19 * s, e = 6 * s;
+    c.fillStyle = 'rgba(20,35,10,.3)'; rquad(c, xl - e + 4, xr + e + 8, yt - e + 6, yb + e + 12 * s, 7 * s, 9 * s); c.fill();
+    g = c.createLinearGradient(0, yb, 0, yb + e + 9 * s); g.addColorStop(0, 'hsl(30,22%,52%)'); g.addColorStop(1, 'hsl(28,22%,36%)'); c.fillStyle = g; rquad(c, xl - e, xr + e, yt - e + 9 * s, yb + e + 9 * s, 7 * s, 9 * s); c.fill();
+    g = c.createLinearGradient(0, yt - e, 0, yb + e); g.addColorStop(0, 'hsl(36,28%,80%)'); g.addColorStop(1, 'hsl(34,26%,70%)'); c.fillStyle = g; rquad(c, xl - e, xr + e, yt - e, yb + e, 7 * s, 9 * s); c.fill();
+    c.strokeStyle = 'rgba(80,55,30,.32)'; c.lineWidth = 0.7; for (let x = xl - e + 8; x < xr + e; x += 13 * s + R() * 6) { c.beginPath(); c.moveTo(x, yb + 1); c.lineTo(x + (R() - 0.5) * 2, yb + e + 9 * s); c.stroke(); c.beginPath(); c.moveTo(x + 5, yt - e); c.lineTo(x + 5, yt); c.stroke(); }
+    for (let yy = yt + 6; yy < yb; yy += 9 * s) { c.beginPath(); c.moveTo(xl - e, yy); c.lineTo(xl, yy); c.moveTo(xr, yy); c.lineTo(xr + e, yy); c.stroke(); }
+    g = c.createLinearGradient(0, yt, 0, yb); g.addColorStop(0, 'hsl(22,32%,14%)'); g.addColorStop(1, 'hsl(24,34%,23%)'); c.fillStyle = g; rquad(c, xl, xr, yt, yb, 5 * s, 6 * s); c.fill();
+    c.save(); c.clip(); speck(c, R, 420, xl, yt, xr - xl, yb - yt, (x, yy, r) => { c.fillStyle = `hsla(${20 + r() * 12},${24 + r() * 14}%,${10 + r() * 24}%,.85)`; c.beginPath(); c.ellipse(x, yy, 0.8 + r() * 1.6 * s, 0.5 + r() * s, 0, 0, TAU); c.fill(); });
+    g = c.createLinearGradient(0, yt, 0, yt + 9 * s); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(xl, yt, xr - xl, 9 * s); c.restore(); }
+  // orchard rings
+  if (o.open.orchard) for (const sp of SPOTS) if (sp.type === 'tree') { const s = depthScale(sp.y); c.fillStyle = 'hsl(34,26%,72%)'; c.beginPath(); c.ellipse(sp.x, sp.y, 36 * s, 15 * s, 0, 0, TAU); c.fill(); c.fillStyle = 'hsl(30,22%,48%)'; c.beginPath(); c.ellipse(sp.x, sp.y + 3 * s, 36 * s, 15 * s, 0, 0, Math.PI); c.fill(); c.fillStyle = 'hsl(23,33%,18%)'; c.beginPath(); c.ellipse(sp.x, sp.y, 29 * s, 11 * s, 0, 0, TAU); c.fill(); }
+
+  // ---- pavilion
+  if (o.open.pavilion) { const x = 96, by = Y(350), k = 1.05; c.save(); c.translate(x, by); c.scale(k, k);
+    c.fillStyle = 'rgba(20,35,10,.3)'; c.beginPath(); c.ellipse(8, 4, 78, 14, 0, 0, TAU); c.fill();
+    for (const [w, y, l] of [[74, 0, 70], [66, -7, 78]]) { c.fillStyle = `hsl(34,24%,${l - 16}%)`; c.beginPath(); c.ellipse(0, y + 5, w, 11, 0, 0, Math.PI); c.fill(); c.fillRect(-w, y, w * 2, 5); c.fillStyle = `hsl(36,26%,${l + 8}%)`; c.beginPath(); c.ellipse(0, y, w, 11, 0, 0, TAU); c.fill(); }
+    c.fillStyle = night ? 'hsl(34,70%,58%)' : 'hsl(26,30%,34%)'; c.fillRect(-54, -92, 108, 86);
+    if (night) { g = c.createRadialGradient(0, -60, 2, 0, -60, 60); g.addColorStop(0, 'rgba(255,230,150,.95)'); g.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = g; c.fillRect(-54, -92, 108, 86); }
+    for (const cx of [-52, -18, 18, 52]) { g = c.createLinearGradient(cx - 5, 0, cx + 5, 0); g.addColorStop(0, 'hsl(40,30%,94%)'); g.addColorStop(0.5, 'hsl(38,26%,84%)'); g.addColorStop(1, 'hsl(32,22%,62%)'); c.fillStyle = g; c.fillRect(cx - 4.5, -92, 9, 86); c.fillRect(cx - 6.5, -10, 13, 5); c.fillRect(cx - 6.5, -96, 13, 5); }
+    for (const ax of [-35, 0, 35]) { c.fillStyle = 'hsl(38,28%,88%)'; c.beginPath(); c.moveTo(ax - 14, -92); c.quadraticCurveTo(ax, -112 + 6, ax + 14, -92); c.lineTo(ax + 14, -104); c.lineTo(ax - 14, -104); c.fill(); }
+    g = c.createLinearGradient(0, -116, 0, -100); g.addColorStop(0, 'hsl(40,30%,94%)'); g.addColorStop(1, 'hsl(34,24%,74%)'); c.fillStyle = g; c.fillRect(-62, -114, 124, 13);
+    g = c.createRadialGradient(-20, -150, 4, 0, -114, 62); g.addColorStop(0, 'hsl(168,40%,74%)'); g.addColorStop(0.5, 'hsl(170,38%,50%)'); g.addColorStop(1, 'hsl(176,42%,30%)'); c.fillStyle = g; c.beginPath(); c.moveTo(-52, -114); c.bezierCurveTo(-54, -150, -22, -168, 0, -172); c.bezierCurveTo(22, -168, 54, -150, 52, -114); c.fill();
+    c.strokeStyle = 'rgba(20,70,60,.35)'; c.lineWidth = 0.8; for (const rx of [-34, -17, 0, 17, 34]) { c.beginPath(); c.moveTo(rx, -114); c.quadraticCurveTo(rx * 0.9, -150, 0, -172); c.stroke(); }
+    c.fillStyle = 'hsl(44,70%,56%)'; c.fillRect(-1, -186, 2, 14); c.beginPath(); c.arc(0, -187, 3, 0, TAU); c.fill(); c.restore(); }
+
+  // ---- glasshouse
+  if (o.open.glass) { const x = 818, by = Y(392), w = 76, h = 62; c.save(); c.translate(x, by);
+    c.fillStyle = 'rgba(20,35,10,.3)'; c.beginPath(); c.ellipse(8, 3, w + 12, 9, 0, 0, TAU); c.fill();
+    c.fillStyle = night ? 'hsl(40,50%,40%)' : 'hsl(140,30%,24%)'; c.beginPath(); c.moveTo(-w, 0); c.lineTo(-w, -h); c.lineTo(0, -h - 38); c.lineTo(w, -h); c.lineTo(w, 0); c.fill();
+    c.save(); c.clip(); for (let i = 0; i < 260; i++) leaf(c, (R() - 0.5) * w * 2, -10 - R() * 60, R() * TAU, 9, 3.6, C, 95 + R() * 40, 44, 26 + R() * 22);
+    g = c.createLinearGradient(-w, -h - 38, w, 0); g.addColorStop(0, 'rgba(225,245,255,.62)'); g.addColorStop(0.5, 'rgba(190,225,240,.34)'); g.addColorStop(1, 'rgba(150,200,220,.42)'); c.fillStyle = g; c.fillRect(-w, -h - 40, w * 2, h + 40);
+    c.fillStyle = 'rgba(255,255,255,.28)'; for (const dx of [-60, -20, 30]) { c.beginPath(); c.moveTo(dx, -h - 40); c.lineTo(dx + 14, -h - 40); c.lineTo(dx - 26, 0); c.lineTo(dx - 40, 0); c.fill(); }
+    if (night) { g = c.createRadialGradient(0, -40, 2, 0, -40, 80); g.addColorStop(0, 'rgba(255,225,150,.7)'); g.addColorStop(1, 'rgba(255,200,100,0)'); c.fillStyle = g; c.fillRect(-w, -h - 40, w * 2, h + 40); }
+    c.restore();
+    c.strokeStyle = 'hsl(150,18%,92%)'; c.lineWidth = 1.5; c.lineCap = 'butt'; for (let xx = -w; xx <= w; xx += 19) { c.beginPath(); c.moveTo(xx, 0); c.lineTo(xx, -h - 38 * (1 - Math.abs(xx) / w)); c.stroke(); }
+    c.lineWidth = 2.2; c.beginPath(); c.moveTo(-w, 0); c.lineTo(-w, -h); c.lineTo(0, -h - 38); c.lineTo(w, -h); c.lineTo(w, 0); c.moveTo(-w, -h); c.lineTo(w, -h); c.moveTo(-w, -h * 0.5); c.lineTo(w, -h * 0.5); c.stroke();
+    c.fillStyle = 'hsl(150,18%,92%)'; c.beginPath(); c.arc(0, -h - 40, 3, 0, TAU); c.fill();
+    g = c.createLinearGradient(0, 0, 0, 12); g.addColorStop(0, 'hsl(16,44%,48%)'); g.addColorStop(1, 'hsl(14,42%,34%)'); c.fillStyle = g; c.fillRect(-w - 3, 0, w * 2 + 6, 12);
+    c.strokeStyle = 'rgba(255,230,210,.3)'; c.lineWidth = 0.6; for (let yy = 4; yy < 12; yy += 4) { c.beginPath(); c.moveTo(-w - 3, yy); c.lineTo(w + 3, yy); c.stroke(); } c.restore();
+    // pots
+    for (const sp of SPOTS) if (sp.type === 'pot') { const s = depthScale(sp.y) * 1.05, pw = 19 * s, ph = 24 * s, y0 = sp.y;
+      c.fillStyle = 'rgba(20,35,10,.32)'; c.beginPath(); c.ellipse(sp.x + 4, y0 + ph, pw * 1.1, 5 * s, 0, 0, TAU); c.fill();
+      g = c.createLinearGradient(sp.x - pw, 0, sp.x + pw, 0); g.addColorStop(0, 'hsl(18,56%,62%)'); g.addColorStop(0.5, 'hsl(16,54%,48%)'); g.addColorStop(1, 'hsl(12,50%,32%)'); c.fillStyle = g;
+      c.beginPath(); c.moveTo(sp.x - pw, y0); c.lineTo(sp.x - pw * 0.72, y0 + ph); c.quadraticCurveTo(sp.x, y0 + ph + 4 * s, sp.x + pw * 0.72, y0 + ph); c.lineTo(sp.x + pw, y0); c.fill();
+      c.beginPath(); c.ellipse(sp.x, y0, pw * 1.08, 5.4 * s, 0, 0, TAU); c.fill(); c.fillRect(sp.x - pw * 1.08, y0, pw * 2.16, 4 * s);
+      c.fillStyle = 'hsl(18,58%,66%)'; c.beginPath(); c.ellipse(sp.x, y0, pw * 1.08, 5.4 * s, 0, 0, TAU); c.fill(); c.fillStyle = 'hsl(23,33%,17%)'; c.beginPath(); c.ellipse(sp.x, y0 + 0.5, pw * 0.9, 4.2 * s, 0, 0, TAU); c.fill(); } }
+
+  // ---- lantern posts
+  if (o.open.pavilion) for (const [x, y] of LANTERNS) { const s = depthScale(y); c.fillStyle = 'rgba(20,35,10,.3)'; c.beginPath(); c.ellipse(x + 3, y, 7 * s, 2 * s, 0, 0, TAU); c.fill();
+    c.strokeStyle = 'hsl(200,10%,18%)'; c.lineWidth = 2 * s; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 34 * s); c.stroke();
+    c.fillStyle = night || o.tod === 'evening' ? 'hsl(44,100%,78%)' : 'hsl(46,50%,86%)'; c.fillRect(x - 4 * s, y - 46 * s, 8 * s, 12 * s); c.strokeStyle = 'hsl(200,10%,18%)'; c.lineWidth = 1 * s; c.strokeRect(x - 4 * s, y - 46 * s, 8 * s, 12 * s);
+    c.fillStyle = 'hsl(200,10%,18%)'; c.beginPath(); c.moveTo(x - 6 * s, y - 46 * s); c.lineTo(x, y - 53 * s); c.lineTo(x + 6 * s, y - 46 * s); c.fill(); }
+
+  // ---- air and light
+  g = c.createLinearGradient(0, WALL_BASE - 60, 0, WALL_BASE + 100); g.addColorStop(0, 'rgba(255,250,230,0)'); g.addColorStop(0.38, night ? 'rgba(120,140,200,.16)' : 'rgba(255,250,230,.2)'); g.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = g; c.fillRect(0, WALL_BASE - 60, SW, 160);
+  g = c.createLinearGradient(0, 0, SW * 0.7, SH); g.addColorStop(0, o.tod === 'evening' ? 'rgba(255,190,110,.2)' : 'rgba(255,246,214,.13)'); g.addColorStop(0.6, 'rgba(255,240,200,0)'); c.fillStyle = g; c.fillRect(0, 0, SW, SH);
+  g = c.createRadialGradient(SW / 2, SH * 0.5, SH * 0.45, SW / 2, SH * 0.5, SW * 0.72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(10,20,10,.3)'); c.fillStyle = g; c.fillRect(0, 0, SW, SH);
+}
+</script>
+<script>// The garden sample, third version: each parent has a garden of their own; everything is earned and spent.
+// Made-up data only; nothing leaves this page.
+'use strict';
+
+// ---------- the numbers (all first guesses; change them here) ----------
+// dayWater: the first points of a day that also give a drop each. waterBuy: [stars, drops]. rainFullDays: full days each, for Sunday rain.
+const RULES = { dayWater: 6, canSize: 12, canSizeWithPool: 18, spareSeedEvery: 6, grownLastsTimes: 2, keptDays: 60, glassTimes: 2, waterBuy: [3, 2], giftDrops: 2, rainFullDays: 4, taskPoints: [1, 2, 3],
+  scale: [[0, 1], [15, 2], [40, 4], [65, 6], [90, 8], [115, 10], [140, 12], [165, 14], [190, 16]] };   // a finished task's stars by its usual minutes (a proposal)
+// every: days between drinks. need: drinks to full growth. dries: dry days before it dries out. cost: drops a drink. price: stars a seed.
+const KINDS = {
+  mint: { name: 'Mint', every: 2, need: 4, dries: 6, cost: 1, price: 6, from: 'start', note: 'Quick and thirsty.' },
+  basil: { name: 'Basil', every: 2, need: 5, dries: 6, cost: 1, price: 6, from: 'start', note: 'Quick and thirsty.' },
+  sunflower: { name: 'Sunflower', every: 2, need: 7, dries: 7, cost: 1, price: 9, from: 'start', note: 'Tall, and it drinks a lot.' },
+  tulip: { name: 'Tulip', every: 3, need: 6, dries: 9, cost: 1, price: 9, from: 'start', note: 'A bulb. It flowers in spring only.' },
+  aloe: { name: 'Aloe', every: 14, need: 6, dries: 45, cost: 1, price: 12, from: 'start', note: 'Slow, and almost cannot die.' },
+  lavender: { name: 'Lavender', every: 6, need: 8, dries: 18, cost: 1, price: 12, from: 'start', note: 'Hardy. Fine with a busy week.' },
+  hydrangea: { name: 'Hydrangea', every: 2, need: 9, dries: 6, cost: 1, price: 18, from: 'pool', note: 'Showy and needy.' },
+  jasmine: { name: 'Jasmine', every: 3, need: 9, dries: 9, cost: 1, price: 21, from: 'rose', note: 'A climber, on its own frame.' },
+  rose: { name: 'Rose', every: 3, need: 10, dries: 10, cost: 1, price: 24, from: 'rose', note: 'The classic. A month to flower.' },
+  lemon: { name: 'Lemon tree', every: 5, need: 12, dries: 15, cost: 2, price: 45, tree: true, from: 'orchard', note: 'A tree. Two months to fruit.' },
+  pomegranate: { name: 'Pomegranate tree', every: 7, need: 12, dries: 24, cost: 2, price: 50, tree: true, from: 'orchard', note: 'A tree. Three months to fruit.' },
+  olive: { name: 'Olive tree', every: 10, need: 12, dries: 35, cost: 2, price: 60, tree: true, from: 'orchard', note: 'The slowest and the toughest.' },
+};
+// Everyday things that never become a task: made-up stand-ins. Signed in, the real list comes from the database.
+const ROUND = {
+  e1: { name: 'Everyday thing one', pts: 1, days: [0, 1, 2, 3, 4, 5, 6] }, e2: { name: 'Everyday thing two', pts: 1, days: [0, 1, 2, 3, 4, 5, 6] },
+  e3: { name: 'Everyday thing three', pts: 2, days: [0, 1, 2, 3, 4, 5, 6] }, e4: { name: 'Everyday thing four', pts: 2, days: [0, 1, 2, 3, 4, 5, 6] },
+};
+const WEEKDAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const PLACES = [
+  { id: 'start', at: 0, name: 'The first beds and the sapling', adds: '4 beds' },
+  { id: 'herb', at: 25, name: 'The herb beds', adds: '2 more beds' },
+  { id: 'pool', at: 60, name: 'The pool and fountain', adds: 'the can holds 18 drops' },
+  { id: 'rose', at: 150, name: 'The rose walk', adds: '4 more beds, roses and jasmine' },
+  { id: 'orchard', at: 300, name: 'The orchard', adds: '4 places for trees' },
+  { id: 'glass', at: 500, name: 'The glasshouse', adds: '3 pots that need half the water' },
+  { id: 'pavilion', at: 800, name: 'The pavilion and lanterns', adds: 'the garden at night' },
+  { id: 'gate', at: 1200, name: 'The gate', adds: 'a second garden behind this one' },
+];
+const TREE_AT = [0, 30, 100, 300, 700, 1500];
+const STAGE_NAME = ['Seed', 'Sprout', 'Young plant', 'In bud', 'Full bloom'];
+const STAGE_NAME_TREE = ['Seed', 'Seedling', 'Sapling', 'In blossom', 'In fruit'];
+
+// ---------- state ----------
+// S.g.you and S.g.other are two whole gardens. S.view is the one on the screen; only your own can be changed.
+let S, GV = null;
+const KEY = 'garden-sample-3';
+const GD = () => GV || S.g[S.view];
+function withG(who, fn) { const was = GV; GV = S.g[who]; try { return fn(GV); } finally { GV = was; } }
+const mine = () => S.view === 'you';
+const newToday = () => ({ pts: 0, water: 0, tasks: 0, counted: {}, off: {}, full: false, gift: false });
+function preset(which) {
+  const day = 240, P = (spot, kind, growth, dry, age, v) => ({ spot, kind, growth, last: day - dry, born: day - age, v: v || 0 });
+  const g = (o) => Object.assign({ life: 0, stars: 0, water: 6, seeds: {}, plants: [], log: [], alm: {}, today: newToday(), fullDays: 0, round: Object.keys(ROUND) }, o);
+  const base = { day, away: false, view: 'you', tod: 'day', season: 'summer', motion: S ? S.motion : 'full', font: S ? S.font : 'almanac' };
+  const first = () => g({ seeds: { mint: 1, tulip: 1, aloe: 1 }, alm: { mint: 1, tulip: 1, aloe: 1 }, log: [{ day, text: 'The garden gate opened. Four beds, a sapling, and three seeds to begin with.' }] });
+  if (which === 'new') return Object.assign(base, { g: { you: first(), other: Object.assign(first(), { round: ['e2', 'e4'] }) } });
+  const others = g({ life: 83, stars: 31, water: 4, fullDays: 2, round: ['e2', 'e4'], seeds: { basil: 1 }, plants: [P('a1', 'lavender', 6, 2, 40, 2), P('a2', 'basil', 3, 5, 12, 6), P('a3', 'sunflower', 5, 1, 21, 3), P('h1', 'mint', 4, 1, 30, 5), P('h2', 'hydrangea', 2, 2, 6, 4)],
+    log: [{ day: day - 2, text: 'The basil is wilting.' }, { day: day - 20, text: 'The pool filled. The can now holds 18 drops.' }], alm: { mint: 2, basil: 1, sunflower: 1, lavender: 1, hydrangea: 1, tulip: 1, aloe: 1 } });
+  if (which === 'full') { const kinds = ['rose', 'lavender', 'sunflower', 'hydrangea', 'mint', 'basil', 'jasmine', 'rose', 'tulip', 'hydrangea', 'lemon', 'olive', 'pomegranate', 'lemon', 'aloe', 'basil', 'lavender'];
+    return Object.assign(base, { g: { other: others, you: g({ life: 1252, stars: 64, water: 11, fullDays: 3, seeds: { tulip: 2, rose: 1, mint: 3, olive: 1 },
+      plants: SPOTS.map((sp, i) => P(sp.id, kinds[i], KINDS[kinds[i]].need - (i === 8 ? 2 : 0), i === 2 ? 3 : i === 5 ? 2 : 1, 150 - i * 4, i)),
+      log: [{ day, text: 'The gate opened. A second garden waits behind it.' }, { day: day - 1, text: 'It rained in the night. Every plant had a drink.' }, { day: day - 9, text: 'The lemon tree fruited for the first time.' }],
+      alm: Object.fromEntries(Object.keys(KINDS).map((k) => [k, 3])) }) } }); }
+  return Object.assign(base, { g: { other: others, you: g({ life: 164, stars: 22, water: 5, fullDays: 2, seeds: { tulip: 1, aloe: 1 },
+    plants: [P('a1', 'rose', 10, 1, 46, 1), P('a2', 'lavender', 6, 2, 40, 2), P('a3', 'sunflower', 7, 3, 30, 3), P('a4', 'hydrangea', 9, 1, 28, 4),
+      P('h1', 'mint', 4, 9, 20, 5), P('h2', 'basil', 2, 1, 6, 6), P('r1', 'jasmine', 7, 1, 25, 7), P('r2', 'rose', 4, 4, 14, 8), P('r3', 'tulip', 1, 1, 3, 9)],
+    log: [{ day: day - 1, text: 'You bought a tulip seed for 9 stars.' }, { day: day - 3, text: 'The sunflower came into full bloom.' }, { day: day - 12, text: 'The rose walk opened. Four more beds.' }, { day: day - 31, text: 'The pool filled. The can now holds 18 drops.' }],
+    alm: { mint: 2, basil: 1, sunflower: 2, tulip: 1, aloe: 1, lavender: 1, hydrangea: 2, jasmine: 1, rose: 2 } }) } });
+}
+function load() { try { const t = localStorage.getItem(KEY); if (t) { S = JSON.parse(t); if (S && S.g) return; } } catch (e) { /* no storage: start fresh each time */ } S = null; S = preset('mid'); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* fine */ } }
+
+// ---------- the rules ----------
+const family = () => GD().life; // the stars this garden's parent has ever earned; spending never lowers it
+const isOpen = (id) => family() >= PLACES.find((p) => p.id === id).at;
+const openMap = () => Object.fromEntries(PLACES.map((p) => [p.id, isOpen(p.id)]));
+const canSize = () => (isOpen('pool') ? RULES.canSizeWithPool : RULES.canSize);
+const treeSize = () => TREE_AT.filter((n) => family() >= n).length - 1;
+const spotOf = (id) => SPOTS.find((s) => s.id === id);
+const plantAt = (id) => GD().plants.find((p) => p.spot === id);
+function every(p) { return KINDS[p.kind].every * (spotOf(p.spot).type === 'pot' ? RULES.glassTimes : 1); }
+function grown(p) { return p.growth >= KINDS[p.kind].need; }
+function health(p) { const dry = S.day - p.last, e = every(p), die = KINDS[p.kind].dries * (grown(p) ? RULES.grownLastsTimes : 1) * (spotOf(p.spot).type === 'pot' ? RULES.glassTimes : 1);
+  return dry >= die ? 'dry' : dry >= e * 2 ? 'wilt' : dry >= e ? 'thirsty' : 'ok'; }
+function stage(p) { const n = KINDS[p.kind].need; let st = p.growth <= 0 ? 0 : p.growth >= n ? 4 : Math.min(3, 1 + Math.floor(3 * (p.growth - 1) / (n - 1))); if (p.kind === 'tulip' && st === 4 && S.season !== 'spring') st = 3; return st; }
+function drink(p, free) { const h = health(p); if (h === 'ok' || h === 'dry') return false; const k = KINDS[p.kind], g = GD();
+  if (!free) { if (g.water < k.cost) return false; g.water -= k.cost; }
+  const before = stage(p); if (h === 'thirsty' && !grown(p)) { p.growth++; if (grown(p)) { note(`The ${k.name.toLowerCase()} ${k.tree ? 'fruited' : 'came into full bloom'} for the first time.`); g.alm[p.kind] = Math.max(g.alm[p.kind] || 1, 2); } }
+  else if (h === 'thirsty') { p.spare = (p.spare || 0) + 1; if (p.spare >= RULES.spareSeedEvery) { p.spare = 0; g.seeds[p.kind] = (g.seeds[p.kind] || 0) + 1; if (g === S.g.you) toast(`The ${k.name.toLowerCase()} left you a spare seed.`); } }
+  p.last = S.day; p.grew = stage(p) > before; return true; }
+function note(text) { const g = GD(); g.log.unshift({ day: S.day, text }); if (g.log.length > 40) g.log.pop(); }
+const weekday = () => S.day % 7;
+// The everyday things expected today and not yet counted, less the ones unticked.
+// While you are away nothing on your list is expected: every item waits under "Something else today", to tap if it happened.
+const roundToday = (g) => (S.away && g === S.g.you) ? [] : g.expect || g.round.filter((id) => ROUND[id].days.includes(weekday()));
+const roundOpen = (g) => roundToday(g).filter((id) => !g.today.counted[id] && !g.today.off[id]);
+const sumPts = (ids) => ids.reduce((a, id) => a + ROUND[id].pts, 0);
+// Points earned: each is a star to spend and a star for life; the first few of the day are also a drop each.
+function earn(who, pts) { return withG(who, (g) => { const before = openMap(), tBefore = treeSize(), say = who === 'you' ? toast : () => {};
+  g.life += pts; g.stars += pts; const w = Math.max(0, Math.min(pts, RULES.dayWater - g.today.water)); g.today.water += w; g.today.pts += pts;
+  const had = g.water; g.water = Math.min(canSize(), g.water + w);
+  if (g.today.pts >= RULES.dayWater && !g.today.full) { g.today.full = true; g.fullDays++; }
+  let back = false;
+  for (const pl of PLACES) if (!before[pl.id] && isOpen(pl.id)) { back = true; note(`${pl.name} opened: ${pl.adds}.`); say(`${pl.name} opened.`); const pool = Object.keys(KINDS).filter((k) => KINDS[k].from === pl.id); if (pool.length) { const k = pool[g.life % pool.length]; g.seeds[k] = (g.seeds[k] || 0) + 1; g.alm[k] = Math.max(g.alm[k] || 0, 1); say(`It came with a ${KINDS[k].name.toLowerCase()} seed.`); } }
+  if (treeSize() > tBefore) { back = true; note('The great tree grew a size.'); say('The great tree grew.'); }
+  return { stars: pts, water: g.water - had, back }; }); }
+const gained = (r) => `+${r.stars} ${r.stars === 1 ? 'star' : 'stars'}${r.water ? `, +${r.water} water` : GD().today.water >= RULES.dayWater ? ', today\'s water is all earned' : ', the can is full'}`;
+function finishTask(who, pts) {
+  const r = earn(who, pts || 1); S.g[who].today.tasks++;
+  if (who === 'you') toast(`A task finished: ${withG('you', () => gained(r))}`);
+  save(); paintAll(r.back && S.view === who);
+}
+// One tap: everything expected today that is still ticked.
+function countRound(who, only) {
+  const g = S.g[who], ids = only ? [only] : roundOpen(g); if (!ids.length) return;
+  const r = earn(who, sumPts(ids)); for (const id of ids) g.today.counted[id] = true;
+  if (who === 'you') toast(`${ids.length === 1 ? ROUND[ids[0]].name : 'Your day'}: ${withG('you', () => gained(r))}`);
+  save(); paintAll(r.back && S.view === who);
+}
+function buySeed(kk) { const g = S.g.you, kd = KINDS[kk]; if (g.stars < kd.price || !withG('you', () => isOpen(kd.from))) return; g.stars -= kd.price; g.seeds[kk] = (g.seeds[kk] || 0) + 1; g.alm[kk] = Math.max(g.alm[kk] || 0, 1);
+  withG('you', () => note(`You bought ${/^[aeiou]/i.test(kd.name) ? 'an' : 'a'} ${kd.name.toLowerCase()} seed for ${kd.price} stars.`)); save(); paintAll(false); toast(`${kd.name} seed bought. Tap an empty bed to plant it.`); }
+function buyWater() { const g = S.g.you, [st, dr] = RULES.waterBuy; withG('you', () => { if (g.stars < st || g.water >= canSize()) return; g.stars -= st; g.water = Math.min(canSize(), g.water + dr); toast(`${dr} drops for ${st} stars.`); }); save(); paintAll(false); }
+function gift() { const me = S.g.you, them = S.g.other, n = RULES.giftDrops; if (me.today.gift || me.water < n) return; me.water -= n; me.today.gift = true; withG('other', () => { them.water = Math.min(canSize(), them.water + n); note(`A gift of ${n} drops was left at the gate.`); }); save(); paintAll(false); toast(`You left ${n} drops as a gift.`); }
+// Sample only: the other parent has an ordinary day and waters what they can, in their own garden.
+function otherDay() { finishTask('other', 2); countRound('other'); withG('other', (g) => { for (const p of g.plants.slice().sort((a, b) => (health(b) === 'wilt') - (health(a) === 'wilt'))) drink(p); }); save(); paintAll(false); toast('The other parent had an ordinary day and watered their own garden.'); }
+function nextDay(n) {
+  for (let i = 0; i < n; i++) {
+    S.day++;
+    if (S.away) for (const p of S.g.you.plants) { p.last++; p.born++; }   // your own beds sleep while you are away; the other garden goes on
+    if (weekday() === 0) { // Sunday night: rain on the gardens of the parents at home, if each of them had enough full days
+      const home = S.away ? ['other'] : ['you', 'other'];
+      if (home.every((who) => S.g[who].fullDays >= RULES.rainFullDays)) { for (const who of home) withG(who, (g) => { for (const p of g.plants) drink(p, true); note('It rained in the night. Every plant had a drink.'); }); if (i === n - 1) showRain(); }
+      S.g.you.fullDays = 0; S.g.other.fullDays = 0; }
+    for (const who of ['you', 'other']) withG(who, (g) => { g.today = newToday();
+      for (const p of g.plants) { const h = health(p); if (h === 'dry' && !p.gone) { p.gone = true; note(`The ${KINDS[p.kind].name.toLowerCase()} dried out.`); } if (h !== 'dry' && S.day - p.born >= RULES.keptDays && (g.alm[p.kind] || 0) < 3 && grown(p)) g.alm[p.kind] = 3; } });
+  }
+  save(); paintAll(false); toast(n === 1 ? `A new day. It is ${WEEKDAY[weekday()]}.` : `${n} days later.`);
+}
+
+// ---------- drawing the page ----------
+const $ = (s, el) => (el || document).querySelector(s);
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+const ICON = {
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2 6.2 20.4l1.3-6.5L2.7 9.4l6.5-.8z"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c3.6 4.6 6.5 8 6.5 11.6A6.5 6.5 0 0 1 12 20.6a6.5 6.5 0 0 1-6.5-6.5c0-3.600 2.900-7 6.500-11.600z"/></svg>',
+  seed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-4 2.500-6.500 7-7 .2 4.500-2.300 7-7 7z"/><path d="M12 15.500c0-3-1.900-5-5.500-5.500-.2 3.500 1.700 5.500 5.500 5.500z"/></svg>',
+  garden: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9"/><circle cx="12" cy="7.500" r="4.500"/><path d="M4 21h16"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500C6.500 4.500 9.500 4.500 12 6c2.500-1.500 5.500-1.500 8-.5v13c-2.500-1-5.500-1-8 .5-2.500-1.500-5.500-1.500-8-.5z"/><path d="M12 6v13"/></svg>',
+  journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M9 8.500h6M9 12.500h6M9 16.500h3.500"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>',
+  today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  l: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  r: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+};
+const BADGE = { thirsty: ['#2f8fbe', '#fff'], wilt: ['#c9731f', '#fff'], dry: ['#857562', '#fff'] };
+function badgeSvg(h) { const [bg, fg] = BADGE[h]; const mark = h === 'dry' ? `<path d="M11 13l8 8M19 13l-8 8" stroke="${fg}" stroke-width="2.400" stroke-linecap="round"/>` : `<path d="M15 9.500c2.700 3.400 4.800 5.800 4.800 8.400a4.800 4.800 0 0 1-9.600 0c0-2.600 2.100-5 4.800-8.400z" fill="${fg}"/>`;
+  return `<svg viewBox="0 0 30 36"><path d="M15 35l-6-8a13 13 0 1 1 12 0z" fill="${bg}" stroke="#fff" stroke-width="1.500"/>${mark}</svg>`; }
+
+function portrait(kind, st, h, v, cls) { const d = el(`<div class="portrait ${cls || ''}"></div>`), c = document.createElement('canvas'); paintPlant(c, kind, st, h, v || 1); const [w, hh] = spriteSize(kind);
+  requestAnimationFrame(() => { const k = Math.min(d.clientWidth / (w * 0.72), d.clientHeight / (hh * 0.86)); c.style.transform = `translateX(-50%) scale(${k})`; }); d.append(c); return d; }
+function topOf(canvas) { const c = canvas.getContext('2d'), w = canvas.width, h = canvas.height; try { for (let y = 0; y < h; y += 6) { const row = c.getImageData(0, y, w, 1).data; for (let x = 3; x < row.length; x += 16) if (row[x] > 60) return y / SPRITE_PX; } } catch (e) { /* ignore */ } return h / SPRITE_PX; }
+
+let world, backCanvas, plantsLayer, k = 1;
+function fit() { const sc = $('.scroller'), h = sc.clientHeight || 600; k = h / SH; world.style.height = SH + 'px'; backCanvas.style.height = SH + 'px'; const gl = $('.glint'), ry = 43; gl.style.top = POOL_Y + 1 - ry + 'px'; gl.style.height = ry * 2 + 'px'; $('.tree').style.top = Y(302) + 'px'; world.style.transform = `scale(${k})`; const wrap = $('.world-wrap'); wrap.style.width = SW * k + 'px'; edges(); }
+function edges() { const sc = $('.scroller'); $('.edge.l').hidden = sc.scrollLeft < 12; $('.edge.r').hidden = sc.scrollLeft > sc.scrollWidth - sc.clientWidth - 12; }
+function paintBack() { paintBackdrop(backCanvas, { tod: S.tod, season: S.season, treeSize: treeSize(), open: openMap() });
+  const t = $('.tree canvas'); paintGreatTree(t, treeSize(), S.season);
+  $('.glint').style.display = isOpen('pool') ? '' : 'none';
+  const fx = $('.fx'); fx.innerHTML = '';
+  if (isOpen('pavilion')) { for (const [x, y] of LANTERNS) fx.append(el(`<div class="glow" style="left:${x}px;top:${y - 40 * depthScale(y)}px;--s:${depthScale(y)}"></div>`)); fx.append(el(`<div class="glow" style="left:96px;top:${Y(350) - 62}px;--s:1.6"></div>`)); }
+  if (isOpen('glass')) fx.append(el(`<div class="glow" style="left:818px;top:${Y(392) - 44}px;--s:1.7"></div>`));
+  if (S.tod === 'night') for (let i = 0; i < 9; i++) fx.append(el(`<div class="firefly" style="left:${80 + i * 88}px;top:${420 + (i * 97) % 360}px;animation-delay:-${i * 1.7}s,-${i * 0.6}s"></div>`));
+  else if (S.season !== 'winter') for (let i = 0; i < 3; i++) fx.append(el(`<div class="fly" style="left:${180 + i * 230}px;top:${520 + i * 90}px;animation-delay:-${i * 6}s;--c:${['#f4b942', '#f7f3e8', '#e98a5b'][i]}"><i></i><i></i></div>`));
+  if (S.season === 'spring' || S.season === 'autumn') for (let i = 0; i < 9; i++) fx.append(el(`<div class="fall" style="left:${i * 100 + 20}px;animation-delay:-${i * 1.3}s;background:${S.season === 'spring' ? '#f9d5e0' : ['#d98b2b', '#c9562a', '#e0b23a'][i % 3]}"></div>`));
+}
+function paintPlants() {
+  plantsLayer.innerHTML = '';
+  for (const sp of SPOTS) { if (!isOpen(sp.place)) continue; const s = depthScale(sp.y) * (sp.type === 'tree' ? 1.12 : 1), p = plantAt(sp.id);
+    const node = el(`<div class="spot" style="left:${sp.x}px;top:${sp.y + (sp.type === 'pot' ? 1 : 3)}px;z-index:${Math.round(sp.y)};--s:${s.toFixed(3)}"></div>`);
+    if (!p) { if (!mine()) continue; const b = el(`<button class="empty" aria-label="Empty ${sp.type === 'tree' ? 'place for a tree' : sp.type}. Plant a seed."><i>${ICON.plus}</i></button>`); b.onclick = () => plantSheet(sp); node.append(b); }
+    else { const h = health(p), st = stage(p), kd = KINDS[p.kind];
+      const b = el(`<button class="plant ${h} ${p.grew ? 'grow' : p.justDrank ? 'perk' : ''}" aria-label="${kd.name}, ${stName(p).toLowerCase()}, ${stateWord(h)}" style="--d:${4 + (p.v % 5) * 0.7}s;--o:-${(p.v * 1.3) % 5}s"><span class="shade"></span><span class="sway"></span></button>`);
+      const c = document.createElement('canvas'); paintPlant(c, p.kind, st, h, p.v); $('.sway', b).append(c); b.onclick = () => plantCard(p); node.append(b);
+      if (h !== 'ok') { const top = (spriteSize(p.kind)[1] - topOf(c)) * s; node.append(el(`<div class="badge" style="top:${-top - 4}px">${badgeSvg(h)}</div>`)); }
+      p.grew = false; p.justDrank = false; }
+    plantsLayer.append(node); }
+}
+const stName = (p) => (KINDS[p.kind].tree ? STAGE_NAME_TREE : STAGE_NAME)[stage(p)];
+const stateWord = (h) => ({ ok: 'well watered', thirsty: 'thirsty', wilt: 'wilting', dry: 'dried out' })[h];
+function paintHud() {
+  const g = GD(); $('#n-stars').textContent = g.stars.toLocaleString('en-US'); $('#n-water').innerHTML = `${g.water}<small>/${canSize()}</small>`;
+  const seeds = Object.values(g.seeds).reduce((a, b) => a + b, 0); $('#n-seeds').textContent = seeds;
+  const need = g.plants.filter((p) => ['thirsty', 'wilt'].includes(health(p))), cost = need.reduce((a, p) => a + KINDS[p.kind].cost, 0);
+  const over = $('.over'); over.innerHTML = '';
+  const v = $('.visit'); v.textContent = mine() ? 'Visit the other garden' : 'Back to my garden'; $('#app').dataset.view = S.view; $('.hud h1').textContent = mine() ? 'My garden' : 'Their garden';
+  if (mine() && S.away) over.append(el('<div class="hint">Your beds are asleep while you are away. Nothing dries, and what you finish still earns stars.</div>'));
+  else if (!mine()) { over.append(el(`<div class="hint">${S.theirAway ? 'Visiting. They are away, so their beds are asleep. You can only look.' : 'Visiting. This garden is theirs. You can only look.'}</div>`));
+    const me = S.g.you, n = RULES.giftDrops; if (n > 0 && !me.today.gift && me.water >= n) { const b = el(`<button class="pill" id="gift">${ICON.drop}Leave ${n} drops as a gift</button>`); b.onclick = gift; over.append(b); } }
+  else if (need.length) { const b = el(`<button class="pill" id="water-all">${ICON.drop}Water all that are thirsty (${need.length})</button>`); b.onclick = () => waterAll(need); over.append(b); if (g.water < cost) over.append(el(`<div class="hint">That takes ${cost} drops. You have ${g.water}. Water comes from what you do each day.</div>`)); }
+  const you = S.g.you; $('#tab-today .dot').hidden = S.away || !roundOpen(you).length; $('#tab-garden .dot').hidden = !you.plants.some((p) => withG('you', () => health(p)) === 'wilt');
+  $('#app').dataset.tod = S.tod; $('#app').dataset.motion = S.motion; $('#app').dataset.font = S.font; $('#pg-garden').classList.toggle('away', mine() ? S.away : !!S.theirAway);
+}
+
+function paintAll(back) { if (back !== false) paintBack(); paintPlants(); paintHud(); const pg = $('.page.on').id.slice(3); if (PAGES[pg]) PAGES[pg](); }
+function toast(text) { const t = el(`<div class="toast" role="status">${text}</div>`); $('.toasts').append(t); setTimeout(() => t.remove(), 3700); while ($('.toasts').children.length > 3) $('.toasts').firstChild.remove(); }
+function showRain() { const r = $('.rain'); r.classList.add('on'); setTimeout(() => r.classList.remove('on'), 4200); }
+function splash(sp) { const s = depthScale(sp.y); for (let i = 0; i < 7; i++) { const d = el(`<div class="drop" style="left:${sp.x + (i - 3) * 7 * s}px;top:${sp.y - 30 * s - (i % 3) * 9}px;animation-delay:${i * 0.06}s"></div>`); plantsLayer.append(d); setTimeout(() => d.remove(), 1300); } }
+function waterAll(list) { let n = 0; const order = list.slice().sort((a, b) => (health(b) === 'wilt') - (health(a) === 'wilt')); for (const p of order) if (drink(p)) { n++; p.justDrank = true; splash(spotOf(p.spot)); }
+  if (!n) toast('The can is empty. Water comes from what you do each day.'); else { if (n < list.length) toast(`Watered ${n}. The can ran dry before the rest.`); bump('#chip-water'); } save(); setTimeout(() => paintAll(false), n ? 450 : 0); }
+function bump(sel) { const c = $(sel); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+
+// ---------- sheets ----------
+function sheet(html) { const sh = $('.sheet'); sh.innerHTML = `<div class="grab"></div><button class="icon-btn x" aria-label="Close">${ICON.x}</button>${html}`; $('.x', sh).onclick = closeSheet; sh.classList.add('on'); $('.scrim').classList.add('on'); sh.scrollTop = 0; return sh; }
+function closeSheet() { $('.sheet').classList.remove('on'); $('.scrim').classList.remove('on'); }
+const days = (n) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
+const dn = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+function traits(kd) { return `<div class="traits"><span class="trait">Drinks every ${dn(kd.every)}</span><span class="trait">Grown in about ${dn(kd.every * kd.need)}</span><span class="trait">Lasts ${dn(kd.dries)} dry</span>${kd.cost > 1 ? '<span class="trait">2 drops a drink</span>' : ''}</div>`; }
+function plantCard(p) {
+  const kd = KINDS[p.kind], h = health(p), st = stage(p), dry = S.day - p.last, e = every(p), g = GD();
+  const line = h === 'ok' ? `Well watered. It will want a drink in ${dn(e - dry)}.` : h === 'thirsty' ? 'Thirsty. A drink now helps it grow.' : h === 'wilt' ? 'Wilting. It has stopped growing. One drink brings it back.' : RULES.seedBack ? 'It dried out. Clear the bed and its seed comes back.' : 'It dried out. The plant and its seed are lost.';
+  const sh = sheet(`<div class="row"><div id="pc-pic"></div><div class="grow1"><h2>${kd.name}</h2><div class="muted">${stName(p)}. Planted ${days(S.day - p.born)}.</div>
+    <div class="steps" aria-label="Growth ${Math.min(p.growth, kd.need)} of ${kd.need}">${Array.from({ length: kd.need }, (_, i) => `<i class="${i < p.growth ? 'on' : ''}"></i>`).join('')}</div><div class="muted">${grown(p) ? 'Fully grown.' : `${p.growth} of ${kd.need} drinks to full growth.`}${p.kind === 'tulip' && grown(p) && S.season !== 'spring' ? ' It flowers again in spring.' : ''}</div></div></div>
+    <p class="state ${h}" style="margin:14px 0 6px">${line}</p><div class="muted" style="margin-bottom:14px">Last drink ${days(dry)}.${spotOf(p.spot).type === 'pot' ? ' In the glasshouse it needs half the water.' : ''}</div>${traits(kd)}<div style="height:14px"></div><div id="pc-act"></div>`);
+  $('#pc-pic', sh).append(portrait(p.kind, st, h, p.v, 'big'));
+  let b; if (!mine()) b = el('<div class="muted">This plant is theirs to look after.</div>');
+  else if (h === 'dry') { b = el('<button class="btn ghost">Clear the bed</button>'); b.onclick = () => { g.plants = g.plants.filter((q) => q !== p); note(`You cleared the dried ${kd.name.toLowerCase()}.`); save(); closeSheet(); paintAll(false); toast(RULES.seedBack ? 'The bed is clear. Its seed is back in your pouch.' : 'The bed is clear. A new seed costs stars.'); }; }
+  else if (h === 'ok') b = el(`<button class="btn" disabled>Not thirsty yet</button>`);
+  else { b = el(`<button class="btn water" ${g.water < kd.cost ? 'disabled' : ''}>${ICON.drop}${g.water < kd.cost ? 'The can is empty' : `Water (${kd.cost} ${kd.cost === 1 ? 'drop' : 'drops'})`}</button>`); b.onclick = () => { if (drink(p)) { p.justDrank = true; save(); closeSheet(); splash(spotOf(p.spot)); bump('#chip-water'); setTimeout(() => paintAll(false), 450); } }; }
+  $('#pc-act', sh).append(b);
+}
+function plantSheet(sp) {
+  const g = GD(), ok = Object.keys(g.seeds).filter((kk) => g.seeds[kk] > 0 && !!KINDS[kk].tree === (sp.type === 'tree'));
+  const where = sp.type === 'tree' ? 'a place for a tree' : sp.type === 'pot' ? 'a glasshouse pot' : 'a bed';
+  const sh = sheet(`<h2>Plant a seed</h2><div class="muted" style="margin:4px 0 12px">This is ${where}.${sp.type === 'tree' ? ' Only trees grow here.' : sp.type === 'pot' ? ' Plants here need half the water.' : ''}</div><div id="ps-list"></div>${ok.length ? '' : `<div class="card muted">${sp.type === 'tree' ? 'You have no tree seeds. Buy one in Seeds with your stars.' : 'Your pouch has no seeds for this spot. Buy one in Seeds with your stars.'}</div><button class="btn ghost" id="ps-shop">Go to Seeds</button>`}`);
+  if (!ok.length) $('#ps-shop', sh).onclick = () => { closeSheet(); go('seeds'); };
+  for (const kk of ok) { const kd = KINDS[kk], row = el(`<button class="card row" style="width:100%;text-align:left"><span class="pp"></span><span class="grow1"><h3>${kd.name}</h3><span class="muted">${kd.note}</span>${traits(kd)}</span><span class="count">${g.seeds[kk]}</span></button>`);
+    $('.pp', row).append(portrait(kk, 4, 'ok', 1)); row.onclick = () => { g.seeds[kk]--; g.plants.push({ spot: sp.id, kind: kk, growth: 0, last: S.day - every({ kind: kk, spot: sp.id }), born: S.day, v: (S.day * 7 + sp.x) % 97 }); g.alm[kk] = Math.max(g.alm[kk] || 0, 1); note(`You planted ${/^[aeiou]/i.test(kd.name) ? 'an' : 'a'} ${kd.name.toLowerCase()}.`); save(); closeSheet(); paintAll(false); toast('Planted. Give it its first drink.'); }; $('#ps-list', sh).append(row); }
+}
+function treeSheet() { const sz = treeSize(), next = TREE_AT[sz + 1], n = family();
+  sheet(`<h2>${mine() ? 'Your great tree' : 'Their great tree'}</h2><div class="muted" style="margin:4px 0 14px">${mine() ? 'It is yours alone. One leaf for every star you have ever earned. It follows the seasons and it never dies, whatever anyone else does.' : 'It is theirs alone, grown from their own stars.'}</div>
+  <div class="card"><h3>${n.toLocaleString('en-US')} leaves</h3>${next ? `<div class="bar"><i style="width:${Math.round((n - TREE_AT[sz]) / (next - TREE_AT[sz]) * 100)}%"></i></div><div class="muted">${next - n} more leaves until it grows a size.</div>` : '<div class="muted">It is fully grown. It gains a ring each year.</div>'}</div>`); }
+function settingsSheet() {
+  const sh = sheet(`<h2>Settings</h2><div style="height:8px"></div>
+   <div class="switch"><div class="grow1"><b>I am away</b><small>Your beds sleep and nothing dries. What you finish still earns stars. The other garden goes on.</small></div><button class="tog ${S.away ? 'on' : ''}" id="t-away" role="switch" aria-checked="${S.away}" aria-label="I am away"></button></div>
+   <div class="switch"><div class="grow1"><b>Less movement</b><small>Stops the swaying, water and drifting things.</small></div><button class="tog ${S.motion === 'low' ? 'on' : ''}" id="t-motion" role="switch" aria-checked="${S.motion === 'low'}" aria-label="Less movement"></button></div>
+   <div class="label" style="margin-top:14px">Sample only: fonts</div><div class="seg" id="seg-font">${[['almanac', 'Almanac'], ['modern', 'Modern'], ['soft', 'Soft']].map(([v, t]) => `<button data-v="${v}" class="${S.font === v ? 'on' : ''}">${t}</button>`).join('')}</div>`);
+  $('#t-away', sh).onclick = () => { S.away = !S.away; note(S.away ? 'You went away. Your beds are asleep.' : 'You are back. Your garden woke up.'); save(); paintAll(false); settingsSheet(); };
+  $('#t-motion', sh).onclick = () => { S.motion = S.motion === 'low' ? 'full' : 'low'; save(); paintHud(); settingsSheet(); };
+  for (const b of sh.querySelectorAll('#seg-font button')) b.onclick = () => { S.font = b.dataset.v; save(); paintHud(); settingsSheet(); };
+}
+function demoSheet() {
+  const seg = (id, cur, opts) => `<div class="seg" id="${id}">${opts.map(([v, t]) => `<button data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const sh = sheet(`<h2>Try things</h2><div class="muted" style="margin:4px 0 14px">These buttons exist only in this sample. In the app, tasks count by themselves and the days pass by themselves.</div>
+   <div class="row" style="margin-bottom:10px;gap:8px"><button class="btn ghost" id="d-2">Finish a half-hour task (2)</button><button class="btn ghost" id="d-3">Finish an hour-long task (3)</button></div>
+   <div class="row" style="margin-bottom:10px"><button class="btn ghost" id="d-other">The other parent has an ordinary day</button></div>
+   <div class="row" style="margin-bottom:10px;gap:8px"><button class="btn ghost" id="d-week">Skip a week</button><button class="btn ghost" id="d-30">Earn 30 stars</button></div>
+   <div class="label">Time of day</div>${seg('seg-tod', S.tod, [['morning', 'Morning'], ['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}
+   <div class="label">Season</div>${seg('seg-season', S.season, [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']])}
+   <div class="label">Jump to</div><div class="row" style="gap:8px;margin-top:6px"><button class="btn ghost" data-p="new">Day one</button><button class="btn ghost" data-p="mid">A few months</button><button class="btn ghost" data-p="full">A full year</button></div>`);
+  $('#d-2', sh).onclick = () => { finishTask('you', 2); closeSheet(); }; $('#d-3', sh).onclick = () => { finishTask('you', 3); closeSheet(); };
+  $('#d-other', sh).onclick = () => { otherDay(); closeSheet(); };
+  $('#d-30', sh).onclick = () => { const r = earn('you', 30); save(); paintAll(r.back); closeSheet(); };
+  $('#d-week', sh).onclick = () => { nextDay(7); closeSheet(); };
+  for (const b of sh.querySelectorAll('#seg-tod button')) b.onclick = () => { S.tod = b.dataset.v; save(); paintAll(); closeSheet(); };
+  for (const b of sh.querySelectorAll('#seg-season button')) b.onclick = () => { S.season = b.dataset.v; save(); paintAll(); closeSheet(); };
+  for (const b of sh.querySelectorAll('[data-p]')) b.onclick = () => { S = preset(b.dataset.p); save(); paintAll(); closeSheet(); go('garden'); };
+}
+
+// ---------- the other pages (always your own) ----------
+const PAGES = {
+  today() { const pg = $('#pg-today'), g = S.g.you, t = g.today, list = roundToday(g), open = roundOpen(g), extra = g.round.filter((id) => !list.includes(id));
+    pg.innerHTML = `<h2>Today</h2><div class="sub">${WEEKDAY[weekday()]}. Everything you do counts, a little at a time.</div>
+      <div class="card"><div class="row"><div class="grow1"><div class="label">Earned today</div><h3>${t.pts} ${t.pts === 1 ? 'star' : 'stars'}</h3></div><div class="grow1"><div class="label">Today's water</div><h3>${t.water} of ${RULES.dayWater} drops</h3></div></div>
+        <div class="bar"><i style="width:${Math.round(t.water / RULES.dayWater * 100)}%"></i></div><div class="muted">${t.water >= RULES.dayWater ? 'A full day. Today\'s water is all earned; stars keep coming.' : `The first ${RULES.dayWater} points of a day are also a drop of water each.`}</div></div>
+      <div class="card" id="round"><div class="label">Your everyday list</div><div class="muted" style="margin-bottom:6px">${S.away ? 'You are away, so nothing here is expected of you.' : open.length ? 'Ticked for you. Untick what did not happen, then one tap.' : list.length ? 'All counted for today.' : 'Nothing on your list today.'}</div><div id="round-list"></div><div id="round-act"></div></div>
+      <div class="card"><div class="label">From Home Base</div><h3>${t.tasks} ${t.tasks === 1 ? 'task' : 'tasks'} finished today</h3><div class="muted">These count by themselves: 1 star for a short one, 2 for each block of about 25 minutes. On a long task, each finished block counts on its own day.</div></div>
+      <div class="card" id="extra"><div class="label">Something else today</div><div class="muted" style="margin-bottom:6px">${S.away ? 'If it happened while you are away, tap to count it. Nothing is lost if you do not.' : 'Not on today\'s list, but it happened. Tap to count it.'}</div><div id="extra-list"></div></div>
+      <div class="card"><div class="label">This week</div><h3>${g.fullDays} full ${g.fullDays === 1 ? 'day' : 'days'}</h3><div class="muted">A full day is ${RULES.dayWater} points. If each of you at home has ${RULES.rainFullDays} this week, it rains on Sunday night. A parent who is away is not waited for.</div></div>`;
+    for (const id of list) { const r = ROUND[id], done = !!t.counted[id], on = done || !t.off[id];
+      const b = el(`<button class="check ${on ? 'on' : ''} ${done ? 'done' : ''}" role="checkbox" aria-checked="${on}" ${done ? 'disabled' : ''}><i>${ICON.check}</i><span class="grow1">${r.name}</span><b>${done ? 'counted' : '+' + r.pts}</b></button>`);
+      b.onclick = () => { if (t.off[id]) delete t.off[id]; else t.off[id] = true; save(); paintAll(false); }; $('#round-list', pg).append(b); }
+    if (open.length) { const b = el(`<button class="btn" id="b-round">Yes, that was my day (+${sumPts(open)})</button>`); b.onclick = () => { countRound('you'); bump('#chip-stars'); bump('#chip-water'); }; $('#round-act', pg).append(b); }
+    for (const id of extra) { const r = ROUND[id], done = !!t.counted[id];
+      const b = el(`<button class="check ${done ? 'on done' : ''}" ${done ? 'disabled' : ''}><i>${ICON.check}</i><span class="grow1">${r.name}</span><b>${done ? 'counted' : '+' + r.pts}</b></button>`); b.onclick = () => countRound('you', id); $('#extra-list', pg).append(b); }
+    if (!extra.length) $('#extra', pg).remove(); },
+  seeds() { const pg = $('#pg-seeds'), g = S.g.you, [st, dr] = RULES.waterBuy; pg.innerHTML = `<h2>Seeds</h2><div class="sub">You have ${g.stars} ${g.stars === 1 ? 'star' : 'stars'} to spend.</div><div class="label">Your pouch</div><div id="pouch"></div><div class="label" style="margin-top:16px">The seed shop</div><div id="shop"></div>`;
+    const have = Object.keys(g.seeds).filter((kk) => g.seeds[kk] > 0);
+    if (!have.length) $('#pouch', pg).append(el('<div class="card muted">The pouch is empty. Buy a seed below.</div>'));
+    for (const kk of have) { const kd = KINDS[kk], row = el(`<div class="card row"><span class="pp"></span><div class="grow1"><h3>${kd.name}</h3><div class="muted">To plant, tap an empty bed in the garden.</div></div><div class="count" aria-label="${g.seeds[kk]} seeds">${g.seeds[kk]}</div></div>`); $('.pp', row).append(portrait(kk, 4, 'ok', 1)); $('#pouch', pg).append(row); }
+    for (const kk of Object.keys(KINDS)) { const kd = KINDS[kk], open = withG('you', () => isOpen(kd.from));
+      const row = el(`<div class="card row ${open ? '' : 'locked'}"><span class="pp"></span><div class="grow1"><h3>${kd.name}</h3><div class="muted">${open ? kd.note : `Comes once ${PLACES.find((p) => p.id === kd.from).name.toLowerCase()} is open.`}</div>${open ? traits(kd) : ''}</div><button class="buy" data-k="${kk}" ${open && g.stars >= kd.price ? '' : 'disabled'} aria-label="Buy a ${kd.name} seed for ${kd.price} stars">${ICON.star}${kd.price}</button></div>`);
+      $('.pp', row).append(portrait(kk, 4, 'ok', 1, open ? '' : 'shadowed')); $('.buy', row).onclick = () => { buySeed(kk); bump('#chip-stars'); }; $('#shop', pg).append(row); }
+    const w = el(`<div class="card row"><div class="grow1"><h3>${dr} drops of water</h3><div class="muted">For a dry week. Your can holds ${withG('you', canSize)}.</div></div><button class="buy" id="buy-water" ${g.stars >= st && g.water < withG('you', canSize) ? '' : 'disabled'} aria-label="Buy ${dr} drops for ${st} stars">${ICON.star}${st}</button></div>`); $('.buy', w).onclick = () => { buyWater(); bump('#chip-water'); }; $('#shop', pg).append(w); },
+  almanac() { const pg = $('#pg-almanac'), g = S.g.you, found = Object.keys(KINDS).filter((kk) => g.alm[kk]).length; pg.innerHTML = `<h2>Almanac</h2><div class="sub">${found} of ${Object.keys(KINDS).length} kinds found. Three marks each: found, grown, kept for 60 days.</div><div class="grid"></div>`;
+    for (const kk of Object.keys(KINDS)) { const lv = g.alm[kk] || 0, b = el(`<button class="acard" aria-label="${lv ? KINDS[kk].name : 'Not found yet'}"><b>${lv ? KINDS[kk].name : 'Not found yet'}</b><span class="marks">${[1, 2, 3].map((n) => `<i class="${lv >= n ? 'on' : ''}"></i>`).join('')}</span></button>`);
+      b.prepend(portrait(kk, 4, 'ok', 1, lv ? '' : 'shadowed')); b.onclick = () => almanacSheet(kk, lv); $('.grid', pg).append(b); } },
+  journal() { withG('you', (g) => { const pg = $('#pg-journal'), fam = g.life, next = PLACES.find((p) => fam < p.at), prev = [...PLACES].reverse().find((p) => fam >= p.at);
+    pg.innerHTML = `<h2>Journal</h2><div class="sub">What has happened, and what comes next.</div>
+      <div class="card">${next ? `<div class="label">Next to open</div><h3>${next.name}</h3><div class="bar"><i style="width:${Math.round((fam - prev.at) / (next.at - prev.at) * 100)}%"></i></div><div class="muted">${next.at - fam} more stars earned. It adds ${next.adds}. Spending stars does not slow this.</div>` : '<h3>Every place is open</h3><div class="muted">A new part opens about every 600 stars from here.</div>'}</div>
+      <div class="card"><div class="label">Your garden</div><h3>${fam.toLocaleString('en-US')} stars earned in all</h3><div class="muted">${g.stars} to spend. ${g.plants.filter((p) => health(p) !== 'dry').length} plants growing, ${g.plants.filter((p) => grown(p) && health(p) !== 'dry').length} fully grown. Your great tree has ${fam.toLocaleString('en-US')} leaves.</div></div>
+      <div class="card"><div class="label">Places</div><ul class="places">${PLACES.map((p) => `<li class="${fam >= p.at ? 'open' : ''}"><span class="n">${p.at.toLocaleString('en-US')}</span><span class="t">${p.name}<small>${fam >= p.at ? 'Open' : p.adds}</small></span></li>`).join('')}</ul></div>
+      <div class="card"><div class="label">Lately</div><ul class="log">${g.log.slice(0, 14).map((l) => `<li><time>${days(S.day - l.day).replace(/^./, (ch) => ch.toUpperCase())}</time><span>${l.text}</span></li>`).join('')}</ul></div>`; }); },
+};
+
+function almanacSheet(kk, lv) { const kd = KINDS[kk]; if (!lv) { sheet(`<h2>Not found yet</h2><p class="muted">${kd.from === 'start' ? `It is in the seed shop, for ${kd.price} stars.` : `It comes to the seed shop once ${PLACES.find((p) => p.id === kd.from).name.toLowerCase()} is open.`}</p>`); return; }
+  const sh = sheet(`<h2>${kd.name}</h2><div class="muted" style="margin:4px 0 2px">${kd.note}</div>${traits(kd)}<div class="stages"></div><div style="height:14px"></div><div class="label">When it is neglected</div><div class="stages" id="sick"></div>`);
+  const names = kd.tree ? STAGE_NAME_TREE : STAGE_NAME; for (let st = 0; st < 5; st++) { const f = el(`<figure></figure>`); f.append(portrait(kk, st, 'ok', 1)); f.append(el(`<figcaption>${names[st]}</figcaption>`)); $('.stages', sh).append(f); }
+  for (const [h, t] of [['thirsty', 'Thirsty'], ['wilt', 'Wilting'], ['dry', 'Dried out']]) { const f = el(`<figure></figure>`); f.append(portrait(kk, 4, h, 1)); f.append(el(`<figcaption>${t}</figcaption>`)); $('#sick', sh).append(f); } }
+function go(pg) { if (pg !== 'garden' && !mine()) { S.view = 'you'; paintAll(); } for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === 'pg-' + pg); for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.id === 'tab-' + pg); if (PAGES[pg]) PAGES[pg](); if (pg === 'garden') fit(); }
+
+// ---------- start ----------
+function start() {
+  load();
+  const hot = window.claude && window.claude.hot; // keeps the game across a new version of the page
+  if (hot) { try { if (hot.data && hot.data.g) S = hot.data; hot.snapshot(() => S); } catch (e) { /* fine */ } }
+  $('#app').innerHTML = `
+  <header class="hud"><h1>My garden</h1>
+    <span class="chip star" id="chip-stars" aria-label="Stars to spend">${ICON.star}<span id="n-stars"></span></span>
+    <span class="chip water" id="chip-water" aria-label="Water in the can">${ICON.drop}<span id="n-water"></span></span>
+    <span class="chip seed" aria-label="Seeds in the pouch">${ICON.seed}<span id="n-seeds"></span></span>
+    <button class="icon-btn" id="b-set" aria-label="Settings">${ICON.gear}</button></header>
+  <div class="demo"><b>Sample</b><button class="go" id="b-task">Finish a task</button><button id="b-day">Next day</button><span class="sp"></span><button id="b-more">More</button></div>
+  <main>
+    <section class="page on" id="pg-garden"><div class="scroller"><div class="world-wrap"><div class="world">
+      <canvas class="back"></canvas><div class="glint"></div><button class="tree" aria-label="The great tree" style="z-index:302"><canvas></canvas></button>
+      <div class="plants"></div><div class="tint" style="z-index:950"></div><div class="fx" style="position:absolute;inset:0;z-index:960;pointer-events:none"></div><div class="rain" style="z-index:970"></div><div class="mist" style="z-index:980"></div>
+    </div></div></div><button class="edge l" aria-label="Look left">${ICON.l}</button><button class="edge r" aria-label="Look right">${ICON.r}</button><button class="visit"></button><div class="toasts"></div><div class="over"></div></section>
+    <section class="page" id="pg-today"></section><section class="page" id="pg-seeds"></section><section class="page" id="pg-almanac"></section><section class="page" id="pg-journal"></section>
+  </main>
+  <nav class="tabs">${[['garden', 'Garden', ICON.garden], ['today', 'Today', ICON.today], ['seeds', 'Seeds', ICON.seed], ['almanac', 'Almanac', ICON.book], ['journal', 'Journal', ICON.journal]].map(([id, t, ic]) => `<button id="tab-${id}" class="${id === 'garden' ? 'on' : ''}">${ic}<span>${t}</span><i class="dot" hidden></i></button>`).join('')}</nav>
+  <div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true"></div>`;
+  world = $('.world'); backCanvas = $('canvas.back'); plantsLayer = $('.plants');
+  for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => go(b.id.slice(4));
+  $('#b-task').onclick = () => { finishTask('you', 1); bump('#chip-stars'); bump('#chip-water'); };
+  $('#b-day').onclick = () => nextDay(1); $('#b-more').onclick = demoSheet; $('#b-set').onclick = settingsSheet; $('.scrim').onclick = closeSheet; $('.tree').onclick = treeSheet;
+  $('.visit').onclick = () => { S.view = mine() ? 'other' : 'you'; save(); paintAll(); };
+  const sc = $('.scroller'); sc.addEventListener('scroll', edges, { passive: true });
+  $('.edge.l').onclick = () => sc.scrollBy({ left: -sc.clientWidth * 0.7, behavior: 'smooth' }); $('.edge.r').onclick = () => sc.scrollBy({ left: sc.clientWidth * 0.7, behavior: 'smooth' });
+  window.addEventListener('resize', fit);
+  S.view = 'you'; fit(); paintAll(); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2; edges();
+  const q = new URLSearchParams(location.search); // for taking pictures: ?p=full&tod=night&season=autumn&x=0..1&page=seeds
+  if (q.has('p') || q.has('tod') || q.has('season')) { if (q.has('p')) S = preset(q.get('p')); if (q.has('tod')) S.tod = q.get('tod'); if (q.has('season')) S.season = q.get('season'); paintAll(); }
+  if (window.GARDEN_PICTURES) loadPictures(window.GARDEN_PICTURES, () => paintAll(false));
+  if (q.has('x')) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) * +q.get('x'); if (q.has('page')) go(q.get('page'));
+}
+// (started by the in-app layer below)
+</script>
+<script>// DRAFT. Not part of the playable sample (build.mjs leaves it out). Used by the in-app page only.
+// The bridge between the screens and the database draft (docs/drafts/garden/garden.sql, third version).
+// gardenFromPage turns what public.garden_page() returns into the state the screens already paint:
+// two whole gardens, the caller's own and the other parent's to look at. Every number comes from the database.
+// GARDEN_CALLS names the database function behind each thing a parent can tap.
+'use strict';
+
+const GARDEN_CALLS = {
+  open: { fn: 'garden_page', args: () => ({}) },
+  water: { fn: 'garden_water', args: (spot) => ({ p_spot: spot }) },
+  waterAll: { fn: 'garden_water_all', args: () => ({}) },
+  plant: { fn: 'garden_plant', args: (spot, kind) => ({ p_spot: spot, p_kind: kind }) },
+  clear: { fn: 'garden_clear', args: (spot) => ({ p_spot: spot }) },
+  buySeed: { fn: 'garden_buy_seed', args: (kind) => ({ p_kind: kind }) },
+  buyWater: { fn: 'garden_buy_water', args: () => ({}) },
+  gift: { fn: 'garden_gift', args: () => ({}) },
+  countDay: { fn: 'garden_count_day', args: (things, day) => ({ p_things: things, p_day: day || null }) },
+  setList: { fn: 'garden_set_list', args: (thing, days, on) => ({ p_thing: thing, p_days: days, p_on: !!on }) },
+  away: { fn: 'garden_set_away', args: (on) => ({ p_on: !!on }) },
+};
+
+// Days since a Monday long ago, so that the day number's remainder by seven is the weekday the screens expect (0 is Monday).
+const dayNumber = (iso) => Math.round(Date.parse(iso + 'T00:00:00Z') / 86400000) + 3;
+
+// The database's numbers replace the sample's first guesses, in place.
+function gardenNumbers(j) {
+  const n = j.rules;
+  Object.assign(RULES, { dayWater: n.day_water, canSize: n.can_size, canSizeWithPool: n.can_size_pool, spareSeedEvery: n.spare_seed_every, grownLastsTimes: n.grown_lasts_times,
+    keptDays: n.kept_days, glassTimes: n.glass_times, waterBuy: [n.water_buy_stars, n.water_buy_drops], giftDrops: n.gift_drops, rainFullDays: n.rain_full_days,
+    taskPoints: [n.task_points, n.task_points_half_hour, n.task_points_hour], seedBack: n.seed_back_when_dried > 0 });
+  if (j.scale) RULES.scale = j.scale.map((x) => [x.from, x.points]);
+  for (const k of j.kinds) KINDS[k.kind] = Object.assign(KINDS[k.kind] || {}, { name: k.name, every: k.every, need: k.need, dries: k.dries, cost: k.cost, price: k.price, tree: k.tree, from: k.from, note: k.note });
+  for (const p of j.mine.places) { const q = PLACES.find((x) => x.id === p.id); if (q) Object.assign(q, { at: p.at, name: p.name, adds: p.adds }); }
+  TREE_AT.splice(0, TREE_AT.length, ...j.tree_sizes);
+  for (const l of j.mine.list) ROUND[l.id] = { name: l.name, pts: l.points, days: l.days };
+}
+
+// j: the page as the database gives it. keep: what stays on the phone (movement, time of day, which garden is on screen, what is unticked).
+function gardenFromPage(j, keep) {
+  keep = keep || {}; gardenNumbers(j);
+  const day = dayNumber(j.today);
+  const garden = (m, off) => { const list = m.list || []; return {
+    life: m.life, stars: m.stars, water: m.water, seeds: Object.assign({}, m.seeds), fullDays: m.full_days,
+    plants: Object.entries(m.plants).map(([spot, p]) => {
+      const k = KINDS[p.kind], pot = m.spots[spot].type === 'pot' ? RULES.glassTimes : 1, every = k.every * pot, born = dayNumber(p.planted_on);
+      // The screens work health out from the last drink; the database has already decided it, so set that day to match.
+      const dry = { ok: p.last_drink ? Math.max(0, Math.min(every - 1, day - dayNumber(p.last_drink))) : 0, thirsty: every, wilt: every * 2, dry: k.dries * pot * RULES.grownLastsTimes }[p.health];
+      return { spot, kind: p.kind, growth: p.growth, last: day - dry, born, spare: p.spare, v: (born * 7 + spot.charCodeAt(0) * 3 + spot.charCodeAt(1)) % 97 };
+    }),
+    log: m.journal.map((l) => ({ day: dayNumber(l.day), text: l.text })),
+    alm: Object.fromEntries(Object.entries(m.almanac).filter(([, lv]) => lv > 0)),
+    today: { pts: m.today.points || 0, water: m.today.water || 0, tasks: m.today.tasks || 0, full: !!m.today.full,   // a visitor is not sent the other's
+           gift: m.today.gift_left,
+      counted: Object.fromEntries(list.filter((l) => l.counted).map((l) => [l.id, true])), off: off || {} },
+    round: list.filter((l) => l.on).map((l) => l.id), expect: list.filter((l) => l.today).map((l) => l.id), list,
+  }; };
+  return { day, iso: j.today, away: j.away, theirAway: !!j.their_away, season: j.season, view: keep.view || 'you', tod: keep.tod || 'day', motion: keep.motion || 'full', font: keep.font || 'almanac',
+    rainToday: j.mine.journal.some((l) => l.what === 'rain' && l.day === j.today),
+    g: { you: garden(j.mine, keep.off), other: garden(j.theirs) } };
+}
+
+if (typeof module !== 'undefined') module.exports = { GARDEN_CALLS, gardenFromPage, dayNumber };
+</script>
+<script>// The garden inside Home Base. Loaded last in page/garden/index.html (built by scripts/garden_build_page.mjs).
+// Home Base opens this page in a frame and hands it window.homeBaseGarden:
+//   { sample: true }                       the app's ?sample mode: the made-up garden, nothing saved anywhere
+//   { rpc(name, args) -> Promise, close }  signed in: every tap asks the database (the functions of garden.sql, third version)
+// Opened on its own, with no Home Base around it, it shows nothing but a line saying so.
+'use strict';
+const IO = (() => { try { return window.parent !== window ? window.parent.homeBaseGarden || null : null; } catch (e) { return null; } })();
+const REAL = !!(IO && IO.rpc);
+const PREFS = 'home-base-garden-prefs';
+const wide = () => window.innerWidth >= 900;
+let SRV = null, chain = Promise.resolve(), FIRST = null, side = 'today';
+const clone = (o) => JSON.parse(JSON.stringify(o));
+window.gardenRefused = [];
+window.gardenIdle = async () => { let c; do { c = chain; await c; } while (c !== chain); };
+
+function prefs() { let p = {}; try { p = JSON.parse(localStorage.getItem(PREFS) || '{}'); } catch (e) { /* no storage: defaults */ }
+  const h = new Date().getHours(); return { motion: p.motion === 'low' ? 'low' : 'full', font: 'almanac', tod: h < 5 ? 'night' : h < 10 ? 'morning' : h < 17 ? 'day' : h < 20 ? 'evening' : 'night' }; }
+function keepPrefs() { try { localStorage.setItem(PREFS, JSON.stringify({ motion: S.motion })); } catch (e) { /* fine */ } }
+function gate(text, again) { document.getElementById('app').innerHTML = `<div class="gate"><div><p>${text}</p>${again ? '<button id="gate-again">Try again</button>' : ''}${IO && IO.close ? '<button id="gate-back">Back to Home Base</button>' : ''}</div></div>`;
+  const a = document.getElementById('gate-again'); if (a) a.onclick = boot; const b = document.getElementById('gate-back'); if (b) b.onclick = () => IO.close(); }
+const ask = (name, ...args) => IO.rpc(GARDEN_CALLS[name].fn, GARDEN_CALLS[name].args(...args)).then((j) => j, (e) => ({ err: (e && e.message) || 'That did not go through. Try again.' }));
+
+const mineOpen = () => withG('you', openMap);
+const look = () => JSON.stringify([S.view, S.season, S.away, S.theirAway, openMap(), treeSize()]);
+let rained = '';
+function take(j) {
+  if (!j || j.err) { if (j) { window.gardenRefused.push(j.err); toast(j.err); } return ask('open').then((k) => { if (!k.err) take(k); }); }
+  const before = S, was = look(), opened = mineOpen(), b = before.g.you;
+  S = gardenFromPage(j, { tod: before.tod, motion: before.motion, font: before.font, view: before.view, off: before.day === dayNumber(j.today) ? b.today.off : {} }); SRV = clone(S);
+  const a = S.g.you, now = mineOpen(), seeds = (g) => Object.values(g.seeds).reduce((x, y) => x + y, 0);
+  // Say what just happened, in the garden's own words.
+  if (a.life > b.life) toast(`+${a.life - b.life} ${a.life - b.life === 1 ? 'star' : 'stars'}${a.today.water > b.today.water ? `, +${a.today.water - b.today.water} water` : ''}`);
+  if (a.stars < b.stars && seeds(a) > seeds(b)) toast('Seed bought. Tap an empty bed to plant it.');
+  if (a.today.gift && !b.today.gift) toast(`You left ${RULES.giftDrops} drops as a gift.`);
+  for (const pl of PLACES) if (!opened[pl.id] && now[pl.id]) toast(`${pl.name} opened.`);
+  if (S.rainToday && rained !== j.today) { rained = j.today; showRain(); }
+  paintAll(was !== look());
+}
+window.gardenRefresh = () => (chain = chain.then(() => ask('open')).then(take));
+
+if (REAL) {
+  load = function () { S = null; S = gardenFromPage(FIRST, prefs()); SRV = clone(S); };
+  preset = function () { return S; };
+  // The screens end a tap on a plant or a switch with save(): work out what the tap did and ask the database to do it.
+  save = function () {
+    keepPrefs();
+    const jobs = [], a = S.g.you.plants, b = SRV.g.you.plants;
+    for (const p of a) { const q = b.find((x) => x.spot === p.spot);
+      if (!q) jobs.push(['plant', p.spot, p.kind]); else if (p.last !== q.last && p.last === S.day) jobs.push(['water', p.spot]); }
+    for (const q of b) if (!a.find((x) => x.spot === q.spot)) jobs.push(['clear', q.spot]);
+    if (S.away !== SRV.away) jobs.push(['away', S.away]);
+    if (!jobs.length) return;
+    SRV = clone(S);
+    chain = chain.then(async () => { let last; for (const job of jobs) { last = await ask(...job); if (last.err) break; } return take(last); });
+  };
+  // Earning and spending are the database's to decide: ask, then show what it says. One at a time, so a quick second tap buys nothing twice.
+  let busy = false;
+  const send = (...job) => { if (busy) return chain; busy = true; chain = chain.then(() => ask(...job)).then(take).then(() => { busy = false; }, () => { busy = false; }); return chain; };
+  countRound = function (who, only) { if (who !== 'you') return; const ids = only ? [only] : roundOpen(S.g.you); if (ids.length) send('countDay', ids, S.iso); };   // the day on the screen, so a tap just after midnight counts for the day it was ticked for
+  buySeed = function (kk) { send('buySeed', kk); };
+  buyWater = function () { send('buyWater'); };
+  gift = function () { send('gift'); };
+  finishTask = function () {}; nextDay = function () {}; otherDay = function () {};   // in the app, stars come from real tasks and days pass by themselves
+  // The everyday list is each parent's own: which things, on which days of the week.
+  const DAY1 = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const listSheet = function () {
+    const sh = sheet('<h2>My everyday list</h2><div class="muted" style="margin:4px 0 12px">The things you usually do, and on which days. They are ticked for you on those days.</div><div id="ls"></div>');
+    for (const l of S.g.you.list) { const row = el(`<div class="card"><div class="switch" style="padding:0 0 8px"><div class="grow1"><b>${l.name}</b><small>${l.points} ${l.points === 1 ? 'point' : 'points'}</small></div><button class="tog ${l.on ? 'on' : ''}" role="switch" aria-checked="${l.on}" aria-label="${l.name}"></button></div><div class="days">${DAY1.map((d, i) => `<button data-d="${i}" class="${l.days.includes(i) ? 'on' : ''}" aria-pressed="${l.days.includes(i)}" aria-label="${WEEKDAY[i]}" ${l.on ? '' : 'disabled'}>${d}</button>`).join('')}</div></div>`);
+      $('.tog', row).onclick = () => send('setList', l.id, l.days, !l.on).then(listSheet);
+      for (const b of row.querySelectorAll('.days button')) b.onclick = () => { const d = +b.dataset.d; send('setList', l.id, l.days.includes(d) ? l.days.filter((x) => x !== d) : [...l.days, d].sort(), true).then(listSheet); };
+      $('#ls', sh).append(row); }
+  };
+  const todayPage = PAGES.today;
+  PAGES.today = function () { todayPage(); const b = el('<button class="btn ghost" id="b-list">Change my everyday list</button>'); b.onclick = listSheet; $('#pg-today').append(b); };
+  // Coming back to the phone, or the other parent having been in: look again.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S) window.gardenRefresh(); });
+}
+
+// Wide screens keep the garden in view and show the other pages beside it.
+const go0 = go;
+let picked = 'garden';   // the page the parent last chose; the fold opening or closing never changes it
+go = function (pg) { picked = pg; if (wide()) { if (pg === 'garden') pg = side; else side = pg; } go0(pg); if (wide()) fit(); };
+let wasWide = wide();
+window.addEventListener('resize', () => { if (!S || !document.querySelector('.page')) return; const w = wide(); if (w === wasWide) return; wasWide = w;   // opening or closing the fold: re-flow, keep everything
+  go(picked); });
+
+function mount() {
+  document.body.dataset.mode = REAL ? 'app' : 'sample';
+  window.GARDEN_PICTURES = Object.keys(window.GARDEN_PICTURE_FILES || {}).length ? window.GARDEN_PICTURE_FILES : null;
+  start();
+  if (IO && IO.close) { const b = el(`<button class="icon-btn" id="b-back" aria-label="Back to Home Base">${ICON.l}</button>`); b.onclick = () => IO.close(); $('.hud').prepend(b); }
+  if (wide()) go('garden');
+}
+function boot() {
+  if (!IO) return gate('The garden opens from inside Home Base.');
+  if (!REAL) return mount();
+  gate('Opening the garden…');
+  ask('open').then((j) => { if (j.err) return gate(/function|schema|PGRST/i.test(j.err) ? 'The garden is not switched on yet.' : j.err, true); FIRST = j; mount(); });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+</script>
+</body></html>
