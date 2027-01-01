@@ -1,0 +1,46 @@
+/* Money (reference 5A). Colours, sizes and corners come from the tokens in styles.css. Clay only for a warning. */
+.money .segs { margin-bottom: 8px; }
+.money-total { text-align: center; padding-top: 12px; }
+.money-spent { margin: 0; font-family: var(--serif); font-size: var(--fs-6xl); color: var(--ink); }
+.money-planned { margin: 2px 0 0; font-size: var(--fs-md); color: var(--ink-soft); }
+.money-ring { display: block; width: 180px; height: 180px; margin: 12px auto 16px; }
+.money-ring .tone-1 { stroke: var(--sage-deep); } .money-dot.tone-1 { background: var(--sage-deep); }
+.money-ring .tone-2 { stroke: var(--sage); } .money-dot.tone-2 { background: var(--sage); }
+.money-ring .tone-3 { stroke: var(--frame-sage); } .money-dot.tone-3 { background: var(--frame-sage); }
+.money-ring .tone-4 { stroke: var(--orn-sage-fill); } .money-dot.tone-4 { background: var(--orn-sage-fill); }
+.money-ring .tone-5 { stroke: var(--gold); } .money-dot.tone-5 { background: var(--gold); }
+.money-ring .tone-6 { stroke: var(--line); } .money-dot.tone-6 { background: var(--line); }
+.money-dot { flex: none; width: 10px; height: 10px; border-radius: var(--r-round); }
+
+.money-panel { list-style: none; margin: 0; padding: 4px 16px; background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-xl); }
+.money-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; font-size: var(--fs-md); color: var(--ink); }
+.money-row + .money-row { border-top: var(--bw-thin) solid var(--line); }
+.money-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.money-name small, .money-line small { display: block; font-size: var(--fs-xs); color: var(--ink-soft); }
+.money-name small.is-over { color: var(--clay); }
+.money-amount { flex: none; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.money-badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-round); background: var(--sand); color: var(--ink); }
+.money-note { margin: 10px 4px 0; font-size: var(--fs-xs); color: var(--ink-soft); text-wrap: pretty; }
+
+.money-day h2, .money-proposed h2 { margin: 16px 0 8px; font-family: var(--serif); font-weight: var(--fw-regular); font-size: var(--fs-xl); }
+.money-proposed .money-note { margin: 0 0 10px; }
+.money-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; background: var(--card); border: var(--bw-thin) solid var(--line); border-radius: var(--r-xl); }
+.money-card + .money-card { margin-top: 10px; }
+.money-card.is-risk { background: var(--clay-tint); border-color: var(--clay); }
+.money-card .card-actions { margin-top: 8px; }
+.money-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-md); }
+.money-line h2 { flex: 1; margin: 0; font-family: var(--sans); font-weight: var(--fw-regular); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.money-how { margin: 0; font-size: var(--fs-xs); color: var(--ink-soft); text-wrap: pretty; }
+.money-ask { margin: 8px 0 0; font-size: var(--fs-md); color: var(--clay); text-wrap: pretty; }
+.btn-primary.btn-clay { background: var(--clay); }
+.btn-primary.btn-clay:active { filter: var(--press-filter); }
+.btn-primary.btn-clay[disabled] { background: var(--sand); }
+.money-field { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--fs-md); }
+.money-field input { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 12px; background: var(--canvas); border: var(--bw-thin) solid var(--line); border-radius: var(--r-lg); color: var(--ink); font: inherit; }
+
+.money-strip { list-style: none; display: grid; grid-template-columns: repeat(14, 1fr); margin: 8px 0 14px; padding: 8px 0; border-bottom: var(--bw-thin) solid var(--gold); }
+.money-strip li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--ink); }
+.money-strip li span:first-child { color: var(--ink-soft); }
+.money-pip { width: 6px; height: 6px; border-radius: var(--r-round); }
+.money-pip.is-due { background: var(--sage); }
+.money-pip.is-risk { width: 7px; height: 7px; border-radius: 0; background: var(--clay); transform: rotate(45deg); }   /* a diamond, not only another colour: a bill that asks you now */

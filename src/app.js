@@ -46,6 +46,10 @@ import { sampleStage6 } from './sample6.js';
 import { GARDEN_GAME, openGardenGame, shutGardenGame } from './gardengame.js';
 import { blocksBlock, clickBlock, resetBlocks } from './blocks.js';
 import { renderAdd, newAddState, buildRow } from './add.js';
+import { renderMoney, newMoney, moneyTap, closedBy, keptTooLate } from './money.js';
+import { sampleMoney, sampleCall } from './money-sample.js';
+import { MONEY_ON } from './config.js';
+import { isAsk } from './today.js';
 import { isOpen, day } from './ui.js';
 import {
   SAMPLE_PERSON, SAMPLE_OTHER, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
@@ -86,6 +90,12 @@ const LOOKS = [
   { id: 'handed', label: 'For Hussain' },
   { id: 'purchases', label: 'Things to buy' },
   { id: 'purchase', label: 'Purchase options' },
+  { id: 'money', label: 'Money' },
+  { id: 'money-recent', label: 'Money, recent' },
+  { id: 'money-bills', label: 'Money, coming up' },
+  { id: 'money-watching', label: 'Money, watching' },
+  { id: 'money-limits', label: 'Money, new limits' },
+  { id: 'money-empty', label: 'Money, empty' },
   { id: 'system', label: 'System' },
   { id: 'system-ok', label: 'System fine' },
   ...CHANNEL_LOOKS,
@@ -162,6 +172,8 @@ const state = {
   tg: newTg(),                  // Telegram under More: switch, links, a linking code
   waits: [], unlockBusy: false, unlockLook: false,   // An answer unlocks: item_waits, a tap being saved, a sample look
   day: null, dayBusy: false, dayLook: false,   // Choosing the day: my_day, a tap being saved, a sample look
+  money: newMoney(),            // Money under More (off on the real page until MONEY_ON)
+  moneyLook: 'money',           // sample only: which Money look is shown
   loadedAt: 0,
   signin: { stage: 'email', email: '', error: '', working: '', waitSeconds: 0 },
 };
@@ -387,7 +399,7 @@ function renderRoute() {
         review: state.reviewWaits || null,   // gone when all is answered
         motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
       };
-      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, channels: SAMPLE || !!state.chats.data }) };
+      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, money: SAMPLE || MONEY_ON, channels: SAMPLE || !!state.chats.data }) };
     }
     case 'motion': return { html: motionScreen(cwView(), { back: backLabel() }) };
     case 'closing': return { html: closingScreen(cwView(), { busy: state.cw.busy, error: state.cw.error, back: backLabel() }) };
@@ -404,6 +416,7 @@ function renderRoute() {
       html: renderPurchases({ items: views.purchases(), today, withOptions: new Set(SAMPLE ? Object.keys(SAMPLE_OPTIONS) : []) }),
     };
     case 'purchase': return { html: renderPurchase({ item: item(r.id), options: SAMPLE_OPTIONS[r.id], chosen: r.chosen || 0 }) };
+    case 'money': return { html: renderMoney({ money: state.money, view: r.view, today, back: backLabel() }) };
     case 'system': return { html: renderSystem({ sys: state.sys }) };
     case 'channels': return { html: renderChannels(state.chats) };
     case 'telegram': return { html: SAMPLE && state.tg.as === 'hussain'
@@ -424,7 +437,7 @@ function renderRoute() {
       return renderToday({
         under: state.chip ? '' : (unlockOn() ? awaitedLines(awaited(state.items, state.waits, me().id, today)) : '')
           + (dayOn() ? dayDoor(state.day, noMinutes(state.day) && unsetHint.on(today)) + weekBlock(state.day, state.dayBusy) : ''),
-        person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(),
+        person: me(), lists, look: state.look, chip: state.chip, hint: !swipeHint.seen(), today,
         status: staleLine() || (SAMPLE ? (state.look === 'status' ? SAMPLE_STATUS : dayLineNow()) : state.look === 'offline' ? '' : draftLine(state.drafts, me().id, state.items, state.today) || (state.sys.health ? (systemLine(state.sys.health) || dayLineNow() || statusLine('', batch)) : (backupLine(state.backup) || pausedLine(state.tg) || telegramLine(state.tg.out) || dayLineNow() || statusLine('', batch)))), now: new Date(),
         moves: state.moves?.today === today && !['loading', 'offline'].includes(state.look) ? movesLine(movedNow(state.moves, byId), today) : '',
         ready: SAMPLE || state.look === 'offline' ? '' : readyLine(ready()),   // a line of its own: no warning may hide it
@@ -546,6 +559,7 @@ function render() {
 
 function drawScreen() {
   keepThreadInputs();
+  keepMoneyTyped();
   const screen = document.getElementById('screen');
   const shellEl = document.getElementById('shell');
   const line = document.getElementById('status-line'); const readyBar = document.getElementById('ready-line');
@@ -602,6 +616,7 @@ function currentLook() {
   if (r.name === 'task') return item(r.id)?.state === 'done' ? 'task-done' : 'task';
   if (r.name === 'area') return `area-${(r.area || '').toLowerCase()}`;
   if (r.name === 'threads') return SAMPLE ? state.threadsLook : 'threads';
+  if (r.name === 'money') return r.view === 'recent' || r.view === 'bills' ? `money-${r.view}` : state.moneyLook;
   if (r.name === 'system') return state.sys.health?.problems.length ? 'system' : 'system-ok';
   if (r.name === 'channels') return state.chatsLook;
   if (r.name === 'telegram') {
@@ -702,6 +717,7 @@ function go(route) {
   state.stack.push(state.route);
   state.route = route;
   state.task = null;
+  if (route.name === 'money') { state.money.error = ''; state.money.showLast = false; if (!SAMPLE) loadMoney(); }
   if (route.name === 'system' && !SAMPLE) loadPhone();
   if (route.name === 'telegram') { state.tg.confirmUnlink = false; state.tg.error = ''; if (!SAMPLE) loadTg(); }
   if (route.name === 'telegram-areas') openQuestions(questionsCtx);
@@ -751,6 +767,8 @@ function loadSample() {
   state.thr = { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false };
   state.threadsLook = 'threads';
   state.tg = sampleTg('telegram');
+  state.money = sampleMoney(state.today, 'money');
+  state.moneyLook = 'money';
   state.draftLook = '';
   state.dr = {};
   setDrafts([]);
@@ -805,6 +823,12 @@ function applySampleLook(look) {
     handed: ['more', [{ name: 'more' }], { name: 'handed' }],
     purchases: ['more', [{ name: 'more' }], { name: 'purchases' }],
     purchase: ['today', [{ name: 'today' }, { name: 'task', id: 's1' }], { name: 'purchase', id: 's1' }],
+    money: ['more', [{ name: 'more' }], { name: 'money' }],
+    'money-recent': ['more', [{ name: 'more' }], { name: 'money', view: 'recent' }],
+    'money-bills': ['more', [{ name: 'more' }], { name: 'money', view: 'bills' }],
+    'money-watching': ['more', [{ name: 'more' }], { name: 'money' }],
+    'money-limits': ['more', [{ name: 'more' }], { name: 'money' }],
+    'money-empty': ['more', [{ name: 'more' }], { name: 'money' }],
     system: ['more', [{ name: 'more' }], { name: 'system' }],
     'system-ok': ['more', [{ name: 'more' }], { name: 'system' }],
     ...Object.fromEntries(CHANNEL_LOOKS.map((l) => [l.id, ['more', [{ name: 'more' }], { name: 'channels' }]])),
@@ -844,6 +868,7 @@ function applySampleLook(look) {
     if (look === 'task-repeats') state.items = state.items.map((i) => (i.id === route.id ? { ...i, repeat: sampleRepeat('year', i, state.today) } : i));
     if (tab === 'threads') { state.presses = samplePresses(look); state.threadsLook = look; }
     if (route.name === 'telegram') state.tg = sampleTg(look);
+    if (route.name === 'money') { state.money = sampleMoney(state.today, look); state.moneyLook = look; }
     if (route.name === 'telegram-areas') { state.s6look = look; resetQuestions(sampleQuestions(look)); openQuestions(questionsCtx); }
     if (route.name === 'channels') { state.chats = sampleChannels(look); state.chatsLook = look; }
     if (route.name === 'system') state.sys = { ...newSys(), health: sampleHealth(look === 'system'), phone: { is: look === 'system' ? 'off' : 'on', working: false, error: '', note: '' } };
@@ -1043,7 +1068,7 @@ function wipe() {
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,
     person: null, people: [], areas: [], items: [], backup: null, batch: null, moves: null, task: null, listWorking: '', add: null,
-    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), day: null, dayBusy: false, waits: [], unlockBusy: false, loadedAt: 0,
+    cards: null, presses: [], drafts: [], dr: {}, tg: newTg(), sys: newSys(), chats: newChannels(), money: newMoney(), day: null, dayBusy: false, waits: [], unlockBusy: false, loadedAt: 0,
     cw: { busy: '', error: '' }, sent: [], reviewWaits: 0,
     run: { working: false, text: '', error: '', refusedWait: 0, refusedAt: 0, soon: null },
     thr: { stuckFor: '', stuckError: '', cardWorking: '', postText: '', postError: '', postWorking: false },
@@ -1233,10 +1258,12 @@ function symbolChoices(id, from) {
   const rows = it.state === 'done' ? [{ id: 'reopen', label: 'Mark not done', sub: 'It goes back on your list' }]
     : [{ id: 'done', label: 'Done' }, ...(IN_LATER(it, state.today) ? [] : [{ id: 'later', label: 'Not now', sub: 'It leaves today. Its date does not change' }])];
   rows.push({ id: 'open', label: 'Open it', sub: 'See the whole task' });
+  if (isAsk(it)) rows[0] = { id: 'money', label: 'Answer in Money', sub: 'Keep it or cancel it' };   // Done would close it unanswered
   openChoices({ title: it.title, rows, from, onPick: (c) => {
     if (c === 'open') goFromToday({ name: 'task', id });
     else if ((item(id)?.state === 'done') !== (it.state === 'done')) toast(LEFT_ALONE, 'error');   // the list was read again behind the sheet
     else if (c === 'reopen') { swipeHint.done(); toggleDone(id); }
+    else if (c === 'money') goFromToday({ name: 'money', view: 'bills' });
     else { swipeHint.done(); swipeToday(id, c, false); }
   } });
 }
@@ -2033,6 +2060,19 @@ function onClick(e) {
   if (d.foldDone) { state.route = { ...state.route, showDone: !state.route.showDone }; render(); return; }
   if (d.card && d.cardTo) { cardTo(d.card, d.cardTo); return; }
   if (d.stuckCancel) { Object.assign(state.thr, { stuckFor: '', stuckError: '' }); render(); return; }
+  if (d.money) {
+    keepMoneyTyped();
+    moneyTap({ d, money: state.money, route: state.route, render, toast, reload: SAMPLE ? undefined : loadMoney, also: (answer, b) => keptTooLate(answer, b, state.items, state.drafts), plainError: (err) => (api ? api.plainError(err, 'change') : 'That was not saved.'),
+      call: SAMPLE ? (fn, args) => sampleCall(state.money, fn, args) : async (fn, args) => {
+        const b = fn === 'money_bill_answer' && state.money.bills.find((x) => x.id === args.p_bill_id);
+        const closes = b ? closedBy(args.p_answer, b, state.items) : [];
+        const out = await api.moneyCall(fn, args); edits += 1;
+        for (const id of closes) tellEmail(id, true);   // an email approved on one of them will not go: say so
+        if (b) loadAll({ quiet: true });
+        return out;
+      } });
+    return;
+  }
   if (d.toggleDone) { toggleDone(d.toggleDone); return; }
   if (d.tgAgain) { tgAgain(Number(d.tgAgain)); return; }
   if (d.draftPick !== undefined) {
@@ -2052,6 +2092,7 @@ function onClick(e) {
     case 'task-next-owner': chooseNextOwner(b); return;
     case 'task-drop': changeTask('drop'); return;
     case 'task-bring-back': changeTask('reopen'); return;
+    case 'task-money': go({ name: 'money', view: 'bills' }); return;
     case 'task-options': go({ name: 'purchase', id: state.route.id }); return;
     case 'purchase-approve':
       toast('Approving an option comes with Claude’s runs. Nothing was ordered.');
@@ -2115,7 +2156,34 @@ function onVisible() {
   if (document.visibilityState !== 'visible') { clearTimeout(pollTimer); pollTimer = null; return; }
   if (state.screen === 'app' && me() && isLive(latest(state.presses))) pollOnce();
   if (SAMPLE || !api || state.screen !== 'app') return;
-  if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true });
+  if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true }).then(() => { if (state.route.name === 'money') loadMoney(); });
+}
+
+// ---------- Money (under More) ----------
+
+function keepMoneyTyped() {
+  for (const i of document.querySelectorAll('[data-limit]')) state.money.typed[i.dataset.limit] = i.value;
+}
+
+async function loadMoney() {
+  const money = state.money;
+  const no = money.reads = (money.reads || 0) + 1;
+  try {
+    const now = state.today.slice(0, 7);
+    const [y, m] = now.split('-').map(Number);
+    const last = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+    const [month, before, budgets, recent, bills] = await Promise.all([
+      api.moneyCall('money_month', { p_month: now }), api.moneyCall('money_month', { p_month: last }),
+      api.moneyCall('money_budgets', { p_month: now }), api.moneyCall('money_recent', { p_limit: 40 }), api.moneyCall('money_bills', {}),
+    ]);
+    if (state.money !== money || money.reads !== no) return;   // signed out, answered, or read again meanwhile
+    if (money.month && money.month.month !== month.month) money.showLast = false;
+    Object.assign(money, { month, last: before.categories.length ? before : null, budgets, recent, bills, loaded: true, error: '' });
+  } catch (err) {
+    if (state.money !== money || money.reads !== no) return;
+    money.error = api.plainError(err);
+  }
+  if (state.route.name === 'money') { keepMoneyTyped(); render(); }
 }
 
 // A screen left open in front never 'comes back': once a minute, read again if a new day has begun or the last good

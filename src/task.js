@@ -7,6 +7,7 @@ import { ACTION_LABEL, IN_LATER } from './today.js';
 import { callInfo, telHref } from './callinfo.js';
 import { esc, day } from './ui.js';
 import { repeatFacts } from './repeats.js';
+import { isCharge, isAsk } from './today.js';
 
 export const STATE_LABEL = {
   'inbox': 'New, not sorted yet',
@@ -60,19 +61,21 @@ export function renderTask({ item, today, working = '', error = '', doneAt = '',
       ${err}
       <button class="btn-secondary btn-wide" id="task-bring-back" type="button" ${working ? 'disabled' : ''}>
         ${working === 'reopen' ? 'Saving' : 'Bring it back'}</button>`;
+  } else if (isCharge(item)) {
+    actions = `<p class="quiet-line" id="task-charge">This charges by itself. There is nothing to&nbsp;do.</p>`;
   } else {
     actions = `
       ${dial}${buy}${blocks}
       ${err}
-      <button class="${deciding ? 'btn-secondary' : 'btn-primary'} btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
+      ${isAsk(item) ? '<button class="btn-primary btn-wide" id="task-money" type="button">Answer in Money</button>' : `<button class="${deciding ? 'btn-secondary' : 'btn-primary'} btn-wide" id="task-done" type="button" ${working ? 'disabled' : ''}>
         ${working === 'done' ? `${spinner}Saving` : `${icon('tick', { size: 20 })}Mark done`}</button>${drop === 'wide' ? `
       <button class="btn-secondary btn-wide" id="task-drop" type="button" ${working ? 'disabled' : ''}>
-        ${working === 'drop' ? 'Saving' : 'Not needed'}</button>` : ''}
+        ${working === 'drop' ? 'Saving' : 'Not needed'}</button>` : ''}`}
       ${inLater ? '' : `
       <div class="task-more">
         <button class="btn-text" id="task-later" type="button" ${working ? 'disabled' : ''}>
           ${working === 'later' ? 'Saving' : 'Not now, move to later'}</button>
-      </div>`}${move ? `<div class="task-more">${move}</div>` : ''}${drop === 'quiet' ? `
+      </div>`}${move ? `<div class="task-more">${move}</div>` : ''}${drop === 'quiet' && !isAsk(item) ? `
       <div class="task-more">
         <button class="btn-text" id="task-drop" type="button" ${working ? 'disabled' : ''}>
           ${working === 'drop' ? 'Saving' : 'Not needed'}</button>

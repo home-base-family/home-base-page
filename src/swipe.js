@@ -14,6 +14,7 @@ export function swipeChoice(dx, dy, width) {
 // can(id, choice) may refuse a choice (a done card has no "not now").
 export function attachSwipe(root, { selector, onChoice, can = () => true }) {
   let d = null; let justDragged = false;
+  const may = (el, id, choice) => !(choice === 'done' && el.dataset.noDone) && can(id, choice);   // a card marked data-no-done is never swiped to done
   const end = (keep) => {
     if (!d) return;
     const { el } = d;
@@ -40,7 +41,7 @@ export function attachSwipe(root, { selector, onChoice, can = () => true }) {
       d.on = true; d.el.setPointerCapture?.(d.pid);
     }
     const way = dx > 0 ? 'done' : 'later';
-    const ok = can(d.id, way);
+    const ok = may(d.el, d.id, way);
     d.el.style.transform = `translateX(${ok ? dx : dx / 6}px)`;
     d.el.dataset.swipe = ok ? (swipeChoice(dx, dy, d.el.offsetWidth) ? `${way}-go` : way) : 'no';
   });
@@ -50,7 +51,7 @@ export function attachSwipe(root, { selector, onChoice, can = () => true }) {
     justDragged = d.on;
     if (justDragged) setTimeout(() => { justDragged = false; }, 0);
     end(false);
-    if (choice && can(was.id, choice)) onChoice(was.id, choice);
+    if (choice && may(was.el, was.id, choice)) onChoice(was.id, choice);
   };
   root.addEventListener('pointerup', up);
   root.addEventListener('pointercancel', () => end(false));

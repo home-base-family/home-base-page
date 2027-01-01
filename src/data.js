@@ -2,7 +2,7 @@
 // and writes only what the access rules allow a signed-in parent.
 // `supabase` is the fixed copy in vendor/supabase-2.120.1.js, loaded by index.html.
 import { CLOSING_ON, CLOSING_FIELDS } from './closing/link.js';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON, REPEATS_ON, DAY_ON } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, HOUSEHOLD_TZ, AREAS_ON, REPEATS_ON, DAY_ON, MONEY_ON } from './config.js';
 import { DRAFT_CHECKS_ON, withChecks } from './draft-check.js';
 import { withSaidLate } from './phone-send.js';
 
@@ -30,7 +30,7 @@ const send = (url, init) => patient(url, init);   // the last step of every call
 export const SAVE_WAIT_MS = 10000, SAVE_GIVE_UP_MS = 45000;
 let waiting = 0; let onWaiting = () => {}; let onGaveUp = () => {};
 export function whileSaving(says, gaveUp) { onWaiting = says; onGaveUp = gaveUp; }
-const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|my_day|phones_mine|settings_mine|message_settings)$/;
+const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|my_day|money_month|money_budgets|money_recent|money_bills|phones_mine|settings_mine|message_settings)$/;
 async function patient(url, init = {}) {
   const path = String(url).split('?')[0];
   if (!path.includes('/rest/v1/') || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(init.method) || ONLY_READS.test(path)) return fetch(url, init);
@@ -164,13 +164,24 @@ const flat = (i) => ({
 export const LOAD_LIMIT = 1000;
 export async function loadItems() {
   const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
-  const { data, error } = await db.from('items')
-    .select(ITEM_FIELDS)
-    .or(`state.not.in.(done,dropped),closed_at.gte.${since}`)
-    .order('created_at', { ascending: false })   // past the limit, the oldest are the ones left out
-    .limit(LOAD_LIMIT);
+  const [{ data, error }, charges] = await Promise.all([
+    db.from('items')
+      .select(ITEM_FIELDS)
+      .or(`state.not.in.(done,dropped),closed_at.gte.${since}`)
+      .order('created_at', { ascending: false })   // past the limit, the oldest are the ones left out
+      .limit(LOAD_LIMIT),
+    MONEY_ON ? loadCharges().catch(() => new Map()) : new Map(),   // not read: they stay ordinary cards, with their buttons
+  ]);
   if (error) throw error;
-  return data.reverse().map(flat);
+  return data.reverse().map(flat).map((i) => (charges.get(i.id) ? { ...i, charge: true } : charges.has(i.id) && i.action === 'decide' ? { ...i, ask: true } : i));
+}
+
+// The items the bills raised, by the bills' own record (Money): true for a confirmed charge with nothing to do, false for
+// a bill to pay or a question, "Keep or cancel" (that one is the item to decide).
+async function loadCharges() {
+  const { data, error } = await db.from('bill_charges').select('item_id, only_shown').not('item_id', 'is', null).order('due_on', { ascending: false }).limit(500);
+  if (error) throw error;
+  return new Map(data.map((c) => [c.item_id, c.only_shown === true]));
 }
 
 // Closing well (switched off): the messages that were approved and sent, so their tasks can be asked about.
@@ -619,4 +630,13 @@ export async function sendAgain(id) {
   const { data, error: e2 } = await db.functions.invoke('telegram/send', { body: {} });
   if (e2) return { queued: true, sent: 0 };
   return { queued: true, sent: data?.sent ?? 0, maybe: data?.maybe_sent ?? 0 };
+}
+
+// ---------- Money (Stage 8, a proposal; used only when MONEY_ON) ----------
+
+// One of the money_* functions for the page. The database checks who is asking and works every figure out.
+export async function moneyCall(fn, args) {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw error;
+  return data;
 }

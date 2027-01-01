@@ -4,6 +4,7 @@ import { divider } from './ornaments/divider.js';
 import { doneOrnament } from './ornaments/done.js';
 import { emptyOrnament } from './ornaments/empty.js';
 import { icon, AREA_ICON } from './icons.js';
+import { day } from './ui.js';
 
 // The seven action tags. No other word is ever used as an action tag.
 export const ACTION_LABEL = {
@@ -34,6 +35,13 @@ const PUT_OFF = (i, today) => PUT_OFF_TODAY(i, today) || (i.state === 'later' &&
 const OWN_WORDS = new Set(['page', 'telegram', 'duet']);
 const addedSince = (i, batch, today) => i.plate_on === today && i.created_by === i.owner_id && OWN_WORDS.has(i.source)
   && Date.parse(i.created_at) > Date.parse(batch.run?.started_at || batch.built_at);
+// Money's charge that happens by itself: nothing to do, so a line under the cards, never a card to tick or swipe.
+// i.charge comes from the bill's own record (data.js, bill_charges.only_shown), never from the title or the area: a run
+// that reads email can write any title.
+export const isCharge = (i) => i.charge === true && OPEN(i);
+// Money's question, "Keep or cancel": Done would close it with no answer, so no swipe, symbol or button offers Done. It is
+// answered on the Money screen. i.ask comes from the bill's own record too (data.js).
+export const isAsk = (i) => i.ask === true && OPEN(i);
 export function computeLists(items, today, batch = null, byId = null) {
   const fromBatch = !!(batch && batch.batch_date === today && byId);
   const mine = new Set(items.map((i) => i.id));   // an item the other parent picked up since is theirs now
@@ -43,12 +51,15 @@ export function computeLists(items, today, batch = null, byId = null) {
     : items.filter((i) => !PUT_OFF_TODAY(i, today) && (i.plate_on === today
       || (OPEN(i) && ((i.plate_on && i.plate_on < today) || (i.due_on && i.due_on <= today)))));
   const left = items.filter((i) => OPEN(i) && !PUT_OFF_TODAY(i, today) && ((i.plate_on && i.plate_on <= today) || (i.due_on && i.due_on <= today)));
-  const quick = items.filter((i) => OPEN(i) && i.state !== 'waiting on others' && i.state !== 'claude working'
+  const quick = items.filter((i) => OPEN(i) && !isCharge(i) && i.state !== 'waiting on others' && i.state !== 'claude working'
     && i.usual_minutes != null && i.usual_minutes <= 10);
   const calls = items.filter((i) => OPEN(i) && i.action === 'call');
-  const mark = (i) => ({ ...i, overdue: OPEN(i) && !!i.due_on && i.due_on < today });
+  const charges = plate.filter(isCharge);
+  // Two open cards with the same words, such as a weekly bill left from last week: each says its day.
+  const said = new Map(); for (const i of plate) if (OPEN(i)) said.set(i.title, (said.get(i.title) || 0) + 1);
+  const mark = (i) => ({ ...i, overdue: OPEN(i) && !!i.due_on && i.due_on < today, twin: OPEN(i) && !!i.due_on && said.get(i.title) > 1 });
   return {
-    plate: plate.map(mark), left: left.map(mark), quick: quick.map(mark), calls: calls.map(mark),
+    plate: plate.filter((i) => !isCharge(i)).map(mark), left: left.filter((i) => !isCharge(i)).map(mark), charges, quick: quick.map(mark), calls: calls.map(mark),
     anyOpen: items.some(OPEN), fromBatch,
   };
 }
@@ -73,6 +84,7 @@ export function greetingWord(date = new Date()) {
 const MOUSE = () => globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 export const SYMBOLS = !new URLSearchParams(globalThis.location?.search ?? '').has('nosymbols');
 
+const shortDay = (d) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${d}T00:00:00Z`));
 function card(item) {
   const done = item.state === 'done';
   const overdue = !done && item.overdue;
@@ -85,14 +97,14 @@ function card(item) {
   // It sits in the card's top corner, touching the card: the one agreed exception to "controls 8 apart"
   // (scripts/check_page.mjs names it). The card keeps its width and height, so titles wrap as before.
   if (!SYMBOLS) {
-    return `<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
-      <span class="card-top"><span class="card-area">${esc(item.area)}</span>${tag}</span>
+    return `<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}"${isAsk(item) ? ' data-no-done="1"' : ''}>
+      <span class="card-top"><span class="card-area">${esc(item.area)}${item.twin ? `, due ${shortDay(item.due_on)}` : ''}</span>${tag}</span>
       <span class="card-title">${esc(item.title)}</span>
     </button>`;
   }
   const sym = `<button class="card-sym${done ? ' is-done' : ''}" type="button" id="today-sym-${esc(item.id)}" data-sym="${esc(item.id)}" aria-haspopup="dialog" aria-label="Choices for ${esc(item.title)}">${icon(done ? 'tick' : AREA_ICON[item.area] || 'areas', { size: 20 })}</button>`;
-  return `<div class="card-row">${sym}<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}">
-      <span class="card-top"><span class="card-area">${esc(item.area)}</span>${tag}</span>
+  return `<div class="card-row">${sym}<button class="${cls}" id="today-card-${esc(item.id)}" data-item="${esc(item.id)}"${isAsk(item) ? ' data-no-done="1"' : ''}>
+      <span class="card-top"><span class="card-area">${esc(item.area)}${item.twin ? `, due ${shortDay(item.due_on)}` : ''}</span>${tag}</span>
       <span class="card-title">${esc(item.title)}</span>
     </button></div>`;
 }
@@ -134,7 +146,14 @@ function body(look, lists, chip, hint) {
   return `<div class="cards" id="today-cards">${shown.map(card).join('')}</div>${tip}`;
 }
 
-export function renderToday({ person, lists, look, chip, status, ready = '', now, hint = false, under = '', moves = '' }) {
+function chargeLines(charges, today) {
+  return charges.map((i) => {
+    const on = i.next_check_on ? ` ${day(i.next_check_on, today).replace(/^To/, 'to')}` : '';
+    return `<p class="quiet-line" id="today-charge-${esc(i.id)}">${esc(i.title.replace(/^Charging: /, ''))} charges by itself${on}. Nothing to&nbsp;do.</p>`;
+  }).join('');
+}
+
+export function renderToday({ person, lists, look, chip, status, ready = '', now, today = '', hint = false, under = '', moves = '' }) {
   const chips = CHIPS.map((c) =>
     `<button class="chip" id="today-chip-${c.id}" aria-pressed="${chip === c.id}">${c.label}</button>`).join('');
   return {
@@ -151,6 +170,6 @@ export function renderToday({ person, lists, look, chip, status, ready = '', now
       <div class="divider" id="today-divider">${divider()}</div>
       <div class="chips" role="group" aria-label="Show">${chips}</div>${moves ? `
       ${moves}` : ''}
-      ${body(look, lists, chip, hint)}${look === 'today' ? under : ''}`,
+      ${body(look, lists, chip, hint)}${look === 'today' && !chip ? chargeLines(lists.charges || [], today) : ''}${look === 'today' ? under : ''}`,
   };
 }

@@ -23,3 +23,5 @@ export const NOT_NEEDED_ON = false;
 // A day that changes when life does: the line on Today about tasks the calendar check moved. Needs day_moves.sql live.
 export const MOVES_ON = true;
 export const HOUSEHOLD_TZ = 'America/New_York';
+// Money (Stage 8) is a proposal: off on the real page until its database part is live and a parent says yes.
+export const MONEY_ON = true;
