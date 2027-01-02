@@ -51,6 +51,7 @@ import { sampleMoney, sampleCall } from './money-sample.js';
 import { MONEY_ON } from './config.js';
 import { isAsk } from './today.js';
 import { isOpen, day } from './ui.js';
+import { createFood, FOOD_LOOKS } from './food/index.js';
 import {
   SAMPLE_PERSON, SAMPLE_OTHER, SAMPLE_PEOPLE, SAMPLE_AREAS, sampleItems, SAMPLE_STATUS, SAMPLE_OPTIONS,
   sampleCards, samplePresses, sampleAdvance, sampleHealth,
@@ -107,6 +108,7 @@ const LOOKS = [
   { id: 'telegram-resume', label: 'Resume' },
   { id: 'telegram-areas', label: 'Question areas' },
   { id: 'telegram-areas-picked', label: 'Areas picked' },
+  ...FOOD_LOOKS,
   { id: 'review', label: 'Weekly review' },
   { id: 'review-answered', label: 'Review answered' },
   { id: 'review-none', label: 'No review yet' },
@@ -205,6 +207,10 @@ function sampleTg(look) {
 let resendTimer = null;
 let pollTimer = null;           // the 5-second re-read of a live press
 let waitTimer = null;           // the one-minute countdown on the button
+
+// The food screens (page/src/food/): shown in ?sample, and for real once its tables are live.
+const food = createFood({ sample: SAMPLE, render: () => render(), toast: (t, k) => toast(t, k), go: (r) => go(r), back: () => back(),
+  me: () => state.person, today: () => state.today || api?.householdToday(), api: () => api });   // started with no connection: the list's day is not known yet
 
 // ---------- Small helpers ----------
 
@@ -338,6 +344,7 @@ function shell() {
               ${sampleBox}
             </div>
           </main>
+          <div id="screen-foot"></div>
         </div>
       </div>
       <nav class="tabbar" aria-label="Main">${tabs}</nav>
@@ -348,6 +355,7 @@ function shell() {
 function backLabel() {
   const prev = state.stack[state.stack.length - 1];
   if (!prev) return 'Today';
+  if (food.has(prev)) return food.backLabel(prev) || 'Back';
   return {
     today: 'Today', areas: 'Areas', area: prev.area, threads: 'Threads', more: 'More', calls: 'Calls',
     errands: 'Errands', handed: `For ${other().name}`, purchases: 'Things to buy', task: 'Back', telegram: 'Telegram',
@@ -361,6 +369,7 @@ const staleLine = () => (!SAMPLE && api && state.look !== 'offline' && state.tod
 function renderRoute() {
   const r = state.route;
   const today = state.today;
+  if (food.has(r)) return { html: food.draw(r, backLabel()) };
   switch (r.name) {
     case 'task': {
       const it = item(r.id);
@@ -399,7 +408,7 @@ function renderRoute() {
         review: state.reviewWaits || null,   // gone when all is answered
         motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
       };
-      return { html: renderMore({ person: me(), other: other(), counts, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, money: SAMPLE || MONEY_ON, channels: SAMPLE || !!state.chats.data }) };
+      return { html: renderMore({ person: me(), other: other(), counts, food: food.shown, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, money: SAMPLE || MONEY_ON, channels: SAMPLE || !!state.chats.data }) };
     }
     case 'motion': return { html: motionScreen(cwView(), { back: backLabel() }) };
     case 'closing': return { html: closingScreen(cwView(), { busy: state.cw.busy, error: state.cw.error, back: backLabel() }) };
@@ -473,7 +482,7 @@ function markOpen() {
   const r = state.route;
   const list = document.getElementById('pane-list');
   if (!list || !state.stack.length) return;
-  const sel = r.name === 'task' ? `[data-item="${CSS.escape(String(r.id))}"]` : r.name === 'area' ? `[data-area="${CSS.escape(r.area)}"]` : `[data-go="${r.name}"]`;
+  const sel = food.has(r) ? food.rowOf(r) : r.name === 'task' ? `[data-item="${CSS.escape(String(r.id))}"]` : r.name === 'area' ? `[data-area="${CSS.escape(r.area)}"]` : `[data-go="${r.name}"]`;
   list.querySelector(sel)?.classList.add('is-open');
 }
 
@@ -485,6 +494,7 @@ function keepThreadInputs() {
   if (stuckBox) state.thr.stuckText = stuckBox.value;
   const post = document.getElementById('post-text');
   if (post) state.thr.postText = post.value;
+  food.keep();
   for (const t of document.querySelectorAll('[data-draft-text]')) { const u = state.dr[t.dataset.draftText]; if (u && u.editing) u.text = t.value; }
   for (const t of document.querySelectorAll('[data-draft-feedback]')) { const u = state.dr[t.dataset.draftFeedback]; if (u) u.feedback = t.value; }
 }
@@ -564,7 +574,7 @@ function drawScreen() {
   const shellEl = document.getElementById('shell');
   const line = document.getElementById('status-line'); const readyBar = document.getElementById('ready-line');
   const signin = state.screen === 'signin';
-  shellEl.classList.toggle('no-tabbar', signin);
+  shellEl.classList.toggle('no-tabbar', signin || food.fullScreen(state.route));
   if (signin) {
     line.hidden = true; readyBar.hidden = true;
     shutChoices(); window.homeBaseGarden?.close();   // nothing lies over the sign-in screen
@@ -589,6 +599,7 @@ function drawScreen() {
     readyBar.hidden = !waits;
     readyBar.textContent = waits;
   }
+  document.getElementById('screen-foot').innerHTML = !signin && state.screen === 'app' ? food.foot(state.route) : '';
   // The lit bottom-bar button.
   for (const t of TABS) {
     const b = document.getElementById(`tab-${t.id}`);
@@ -601,6 +612,7 @@ function drawScreen() {
   if (zone.dataset.html !== sheetHtml) { zone.innerHTML = sheetHtml; zone.dataset.html = sheetHtml; }
   shellEl.classList.toggle('sheet-open', !!sheetHtml);
   document.getElementById('scroll').toggleAttribute('inert', !!sheetHtml);
+  document.getElementById('screen-foot').toggleAttribute('inert', !!sheetHtml);
   document.querySelector('.tabbar').toggleAttribute('inert', !!sheetHtml);
   // Sample looks: light the current one.
   for (const b of document.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === currentLook()));
@@ -610,6 +622,7 @@ function currentLook() {
   if (state.screen === 'signin') return state.signin.stage === 'code' ? 'signin-code' : 'signin';
   if (state.add) return 'add';
   const r = state.route;
+  if (food.has(r)) return food.look();
   if (r.name === 'today') return state.look;
   if (r.name === 'task' && state.draftLook) return state.draftLook;
   if (r.name === 'task' && /^task-(timing|asked|repeats|repeats-never)$/.test(state.s6look)) return state.s6look;
@@ -858,8 +871,9 @@ function applySampleLook(look) {
   if (look === 'signin' || look === 'signin-code') {
     state.screen = 'signin';
     state.signin = { stage: look === 'signin' ? 'email' : 'code', email: 'zainab@example.com', error: '', working: '', waitSeconds: 0 };
-  } else if (routes[look]) {
-    const [tab, stack, route] = routes[look];
+  } else if (routes[look] || food.isLook(look)) {
+    const [tab, stack, route] = routes[look] || food.sampleRoute(look);
+    if (food.isLook(look) || look === 'more') food.sampleLook(look);
     state.tab = tab; state.stack = stack; state.route = route;
     if (look.startsWith('draft')) { state.draftLook = look; setDrafts(sampleDrafts(look)); }
     if (isStage6(route.name)) { state.s6look = look; resetStage6(sampleStage6(look, state.today)); openStage6(route.name, stage6Ctx); }
@@ -1061,7 +1075,7 @@ function wipe() {
   shutGardenGame();   // the garden: its frame, what it drew, its timers, a seed half planted, and any call still on its way
   loadNo += 1;
   place.id = ''; place.at = 0; place.key = null; place.depth = 0; place.openers.clear();   // the kept place is this parent's: the next one starts with none
-  resetStage6(); resetQuestions(); resetSettings();
+  resetStage6(); resetQuestions(); resetSettings(); food.reset();
   dayNo += 1;   // a total still on its way is told to nobody
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
   document.getElementById('screen').innerHTML = '';
@@ -1699,6 +1713,7 @@ function rereadScreen() {
   if (SAMPLE || !api || state.screen !== 'app') return;
   const { name } = state.route;
   if (isStage6(name)) rereadStage6(stage6Ctx);
+  food.again(state.route);
   if (name === 'telegram' && state.tg.lost && !state.tg.working) loadTg();
   if (name === 'system' && !state.sys.phone.is) loadPhone();
 }
@@ -1971,6 +1986,7 @@ async function savePost() {
 
 function onSubmit(e) {
   e.preventDefault();
+  if (food.submit(e.target)) return;
   if (e.target.id === 'signin-form') {
     if (state.signin.stage === 'code') doVerify(); else doSend();
   } else if (e.target.id === 'add-form') {
@@ -2036,6 +2052,7 @@ function onClick(e) {
     return;
   }
 
+  if (food.click(b, state.route)) return;
   if (d.cw) { closingTap(d.cw, d.cwItem); return; }
   if (channelsTap(state.chats, b, channelTools(state.chats))) return;
   if (d.unlock) { clickUnlock(d.unlock, b, unlockCtx); return; }
@@ -2155,6 +2172,7 @@ function onKey(e) {
 function onVisible() {
   if (document.visibilityState !== 'visible') { clearTimeout(pollTimer); pollTimer = null; return; }
   if (state.screen === 'app' && me() && isLive(latest(state.presses))) pollOnce();
+  food.wake(state.route);
   if (SAMPLE || !api || state.screen !== 'app') return;
   if (Date.now() - state.loadedAt > 60 * 1000) loadAll({ quiet: true }).then(() => { if (state.route.name === 'money') loadMoney(); });
 }
