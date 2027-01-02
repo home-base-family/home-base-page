@@ -22,6 +22,7 @@ import { renderAreas, renderArea } from './areas.js';
 import { renderThreads, cardTextError } from './threads.js';
 import { POLL_MS, BUTTON, isLive, latest, waitSeconds, runsToday, describe, tooSoon } from './runs.js';
 import { renderMore } from './more.js';
+import { cleanupApiFor, cleanupLeft, showCleanup, leaveCleanup } from './cleanup/link.js';
 import { renderTelegram, telegramLine, pausedLine } from './telegram.js';
 import { renderSystem, systemLine } from './system.js';
 import { PHONE_KEY, SETTINGS_ON, REPEATS_ON, MOVES_ON } from './config.js';
@@ -407,6 +408,7 @@ function renderRoute() {
         closing: closingOn(SAMPLE) ? closingAsks(cwView()).length : null,
         review: state.reviewWaits || null,   // gone when all is answered
         motion: closingOn(SAMPLE) ? motionTotal(cwView()) : null,
+        cleanup: state.cleanup ?? null,
       };
       return { html: renderMore({ person: me(), other: other(), counts, food: food.shown, system: SAMPLE || !!state.sys.health, settings: SETTINGS_ON, gardenGame: GARDEN_GAME, money: SAMPLE || MONEY_ON, channels: SAMPLE || !!state.chats.data }) };
     }
@@ -582,7 +584,12 @@ function drawScreen() {
   } else if (state.screen === 'loading') {
     line.hidden = true; readyBar.hidden = true;
     screen.innerHTML = renderToday({ person: { name: '' }, lists: computeLists([], ''), look: 'loading', chip: null, status: '', now: new Date() }).html;
+  } else if (state.route.name === 'cleanup') {
+    // The clean-up screen draws and saves by itself (src/cleanup); the app only gives it the place.
+    line.hidden = true;
+    showCleanup(screen, { api: cleanupApiFor({ sample: SAMPLE, db: api?.db, me: me().space }), me: me() });
   } else {
+    leaveCleanup();
     const { html, status = '', ready: waits = '' } = panesOn() ? renderPanes() : renderRoute();
     // The right side scrolls by itself: drawn again with the same thing open, it stays where the parent was.
     const place = document.getElementById('pane-detail')?.scrollTop || 0;
@@ -759,6 +766,13 @@ function openTab(tab) {
   state.route = { name: tab };
   state.task = null;
   if (tab === 'today') state.chip = null;
+  if (tab === 'more') {
+    const { person } = state;
+    cleanupLeft(cleanupApiFor({ sample: SAMPLE, db: api?.db, me: me().space })).then((n) => {
+      if (state.person !== person) return;   // counted for the parent who left
+      if (n !== state.cleanup) { state.cleanup = n; if (state.route.name === 'more') render(); }
+    });
+  }
   render();
   scrollTop();
 }
@@ -1078,6 +1092,7 @@ function wipe() {
   resetStage6(); resetQuestions(); resetSettings(); food.reset();
   dayNo += 1;   // a total still on its way is told to nobody
   clearTimeout(pollTimer); clearInterval(waitTimer); triedStuck = 0; clearInterval(resendTimer); clearTimeout(sendTimer); clearTimeout(againTimer);
+  leaveCleanup(); state.cleanup = null;   // the clean-up: its screen, and how many areas this parent had left
   document.getElementById('screen').innerHTML = '';
   Object.assign(state, {
     screen: 'signin', route: { name: 'today' }, tab: 'today', stack: [], look: 'today', chip: null,

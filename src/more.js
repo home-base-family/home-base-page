@@ -29,6 +29,7 @@ export function renderMore({ person, other, counts, food = false, system = false
       ${row({ id: 'purchases', iconName: 'purchases', label: 'Things to buy', count: counts.purchases, go: 'purchases' })}
       ${money ? row({ id: 'money', iconName: 'money', label: 'Money', go: 'money' }) : ''}
       ${food ? row({ id: 'food', iconName: 'food', label: 'Food', go: 'food' }) : ''}
+      ${counts.cleanup != null ? row({ id: 'cleanup', iconName: 'cleaning', label: 'Clean-up', count: counts.cleanup, go: 'cleanup' }) : ''}
     </div>
     <div class="diamond-sep">${diamondDivider()}</div>
     <div class="menu-group">

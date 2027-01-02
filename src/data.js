@@ -30,7 +30,7 @@ const send = (url, init) => patient(url, init);   // the last step of every call
 export const SAVE_WAIT_MS = 10000, SAVE_GIVE_UP_MS = 45000;
 let waiting = 0; let onWaiting = () => {}; let onGaveUp = () => {};
 export function whileSaving(says, gaveUp) { onWaiting = says; onGaveUp = gaveUp; }
-const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|my_day|money_month|money_budgets|money_recent|money_bills|phones_mine|settings_mine|message_settings|food_questions|cart_for_page|shopping_list|recipes_in_use)$/;
+const ONLY_READS = /\/rpc\/(system_health|backup_health|review_page|review_count|garden_page|time_month|my_day|money_month|money_budgets|money_recent|money_bills|phones_mine|settings_mine|message_settings|food_questions|cart_for_page|shopping_list|recipes_in_use|transfer_areas|transfer_balance|transfer_sheet)$/;
 async function patient(url, init = {}) {
   const path = String(url).split('?')[0];
   if (!path.includes('/rest/v1/') || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(init.method) || ONLY_READS.test(path)) return fetch(url, init);

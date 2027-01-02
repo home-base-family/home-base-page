@@ -1,0 +1,142 @@
+/* DRAFT for page/src/cleanup/cleanup.css on stage/leaving-clickup (written against 88eee13). Direction A, "quiet words",
+   It styles the markup view.js already makes; no markup, word or behaviour changes.
+   What is already decided reads as words; the one other choice is an underlined word; a question gets light pills;
+   the rest sits behind three dots; the only solid button on the screen is the yes at the foot.
+   Every value comes from styles.css tokens. The few new ones are here, so they change in one place. */
+.cu {
+  --cu-ask: var(--gold-text);   --cu-ask-line: var(--gold);
+  --cu-close: var(--clay);      --cu-close-line: var(--clay);
+  --cu-two: var(--ink-soft);    --cu-two-line: var(--frame-sage);
+  --cu-over: var(--sage);       --cu-over-line: var(--sage);
+  --cu-dot: 8px;                /* the small mark beside each kind word */
+  --cu-dots-size: 20px;         /* the three dots */
+}
+
+/* ---- Layout (as before) ---- */
+.cu-section { margin-top: 28px; }
+.cu-section h2 { margin: 0; font-family: var(--serif); font-weight: var(--fw-medium, 500); font-size: var(--fs-2xl); }
+.cu-n, .cu-sub, .cu-facts, .cu-why, .cu-was, .cu-mini, .cu-pair span { color: var(--ink-soft); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.cu-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cu-title { margin: 2px 0 0; font-family: var(--serif); font-weight: var(--fw-medium, 500); font-size: var(--fs-lg); overflow-wrap: anywhere; }
+.cu-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.cu-why, .cu-was, .cu-mini { margin: 6px 0 0; overflow-wrap: anywhere; }
+.cu-pair { margin: 8px 0 0; padding-left: 22px; }
+.cu-pair li { overflow-wrap: anywhere; }
+.cu-pair span { display: block; }
+.cu-form { margin-top: 10px; }
+.cu-form label { display: block; color: var(--ink-soft); font-size: var(--fs-xs); }
+.cu-form .field { display: block; width: 100%; margin-top: 4px; }
+.cu-note { margin: 0 0 6px; padding: 10px 14px; border-radius: var(--r-md); background: var(--sand); }
+.cu-problem { background: var(--clay-tint); color: var(--clay); }
+.cu-area .menu-label { display: flex; flex-direction: column; text-align: left; }
+.cu-foot { position: sticky; bottom: 0; margin-top: 24px; padding: 4px 0 12px; background: var(--canvas); }
+.cu button[disabled] { cursor: default; }
+
+/* ---- Each kind keeps its own shape, drawn with a hairline, never a filled block ---- */
+.cu-card { position: relative; padding: 12px 16px 12px; border: var(--bw-thin) solid var(--line); box-shadow: none; }
+.cu-card:active { background: var(--card); }
+.cu-card[data-kind="ask"]   { border-color: var(--cu-ask-line); border-top-left-radius: 4px; }
+.cu-card[data-kind="close"] { border-style: dashed; border-color: var(--cu-close-line); }
+.cu-card[data-kind="two"]   { border-color: var(--cu-two-line); box-shadow: 4px 4px 0 -1px var(--card), 4px 4px 0 0 var(--cu-two-line); }
+.cu-card[data-kind="over"]  { border-left: 3px solid var(--cu-over-line); }
+
+/* The kind word: plain small words with a dot of the kind's colour (was a filled tag). */
+.cu-kind { display: inline-flex; align-items: center; gap: 8px; padding: 0; min-height: 0; background: none; border: 0; border-radius: 0;
+  color: var(--ink-soft); font-size: var(--fs-xs); font-weight: var(--fw-regular); letter-spacing: 0.02em; }
+.cu-kind::before { content: ""; width: var(--cu-dot); height: var(--cu-dot); border-radius: 50%; background: var(--line); }
+.cu-card[data-kind="ask"] .cu-kind   { color: var(--cu-ask); }
+.cu-card[data-kind="ask"] .cu-kind::before   { background: var(--cu-ask-line); border-radius: 50% 50% 50% 0; }
+.cu-card[data-kind="close"] .cu-kind { color: var(--cu-close); }
+.cu-card[data-kind="close"] .cu-kind::before { background: none; border: var(--bw-thin) dashed var(--cu-close-line); }
+.cu-card[data-kind="two"] .cu-kind::before   { background: var(--cu-two-line); box-shadow: 4px 0 0 var(--cu-two-line); margin-right: 4px; }
+.cu-card[data-kind="over"] .cu-kind  { color: var(--cu-over); }
+.cu-card[data-kind="over"] .cu-kind::before  { background: var(--cu-over-line); }
+
+/* ---- Choices ---- */
+.cu-ask { margin: 12px 0 0; }
+.cu-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.cu-choices .chip { white-space: normal; text-align: center; }
+
+/* A question: light pills. The one picked is tinted, never a solid block. */
+.cu-ask + .cu-main .chip, .cu-more .chip { min-height: var(--tap); background: none; border: var(--bw-thin) solid var(--line); font-weight: var(--fw-regular); }
+.cu-ask + .cu-main .chip[aria-pressed="true"], .cu-more .chip[aria-pressed="true"] { background: var(--sage-tint); border-color: var(--sage); color: var(--sage-deep); }
+
+/* Already decided (close, entered twice, comes over): what will happen reads as words, the other choice is an underlined word. */
+.cu-main:not(.cu-ask + .cu-main) { gap: 0 18px; margin-top: 4px; }
+.cu-main:not(.cu-ask + .cu-main) .chip { min-height: var(--tap); padding: 0; background: none; border: 0; border-radius: 0; font-weight: var(--fw-regular);
+  color: var(--sage); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.cu-main:not(.cu-ask + .cu-main) .chip[aria-pressed="true"] { color: var(--ink); text-decoration: none; }
+.cu-main:not(.cu-ask + .cu-main) .chip[aria-pressed="true"]::before { content: "\2713\00a0"; color: var(--sage); }
+.cu-main:not(.cu-ask + .cu-main) .chip:active { background: none; color: var(--sage-deep); }
+
+/* Everything else: three dots in the card's corner (the words "More choices" stay for a screen reader). */
+.cu-more > summary { position: absolute; top: 0; right: 2px; width: var(--tap); min-height: var(--tap); justify-content: center; cursor: pointer;
+  list-style: none; font-size: 0; color: var(--ink-soft); border-radius: 50%; }
+.cu-more > summary::-webkit-details-marker { display: none; }
+.cu-more > summary::after { content: "\2022\2022\2022"; font-size: var(--cu-dots-size); letter-spacing: 1px; line-height: 1; }
+.cu-more[open] > summary { color: var(--sage); }
+.cu-more[open] { margin-top: 10px; padding-top: 4px; border-top: var(--bw-thin) solid var(--line); }
+.cu-card > .cu-kind { max-width: calc(100% - var(--tap)); }
+
+/* Groups that only come over: a quiet row with a hairline. */
+.cu-group > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+.cu-group { border-top: var(--bw-thin) solid var(--line); }
+
+/* What was saved, and its Undo. */
+.cu-result { margin: 6px 0 0; padding-top: 0; border-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; overflow-wrap: anywhere; color: var(--ink-soft); font-size: var(--fs-xs); }
+.cu-result span { min-width: 0; }
+.cu .btn-text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; font-weight: var(--fw-regular); }
+
+/* ---- The comment box ("Anything else about this one"), design pass for 7efe673 ----
+   The box is the last thing behind the three dots, set off by a hairline so it reads as a note to Claude, not a choice.
+   A saved comment shows on the card as the parent's own words: gold rule at the left, italic, in quotes. */
+.cu-said { margin: 8px 0 0; padding: 6px 12px; border-left: 2px solid var(--gold); white-space: pre-wrap; overflow-wrap: anywhere;
+  font-style: italic; font-size: var(--fs-sm); color: var(--ink); }
+.cu-said::before { content: "\201C"; } .cu-said::after { content: "\201D"; }
+.cu-form[data-cu-form="comment"] { margin-top: 16px; padding-top: 12px; border-top: var(--bw-thin) solid var(--line); }
+.cu-comment { resize: none; min-height: calc(var(--tap) * 1.5); padding-top: 10px; field-sizing: content; max-height: 40vh; }
+.cu-comment::placeholder { color: var(--ink-soft); }
+
+/* ---- One answer for several entries ("N entries ask the same"), design pass for the draft card in 3889111 ----
+   It is a question, so it keeps the question's gold hairline and light pills. Two more edges behind it say
+   "several cards", and the count is the kind word. The way out ("one by one below") is the quietest line. */
+.cu-together { margin: 10px 4px 18px 0; border-color: var(--cu-ask-line); border-top-left-radius: 4px;
+  box-shadow: 4px 4px 0 -1px var(--card), 4px 4px 0 0 var(--cu-ask-line), 8px 8px 0 -1px var(--card), 8px 8px 0 0 var(--line); }
+.cu-together .cu-kind { margin: 0; color: var(--cu-ask); }
+.cu-together .cu-kind::before { background: var(--cu-ask-line); border-radius: 50% 50% 50% 0; box-shadow: 4px 0 0 var(--cu-ask-line); margin-right: 4px; }
+.cu-together .cu-ask { margin: 4px 0 0; font-family: var(--serif); font-size: var(--fs-lg); font-weight: var(--fw-medium, 500); overflow-wrap: anywhere; }
+.cu-together .cu-main { margin-top: 10px; }
+/* DRAFT: each entry of a group, with its own day, and a quiet word to take it out before the answer. */
+.cu-together-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.cu-together-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); padding: 8px 0; border-top: 1px solid var(--line); }
+.cu-together-what { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.cu-together-list .btn-text { flex: none; min-height: 44px; }
+.cu-together .quiet-line { margin: 8px 0 0; font-size: var(--fs-xs); }
+
+/* ---- One question at a time (draft) ----
+   The same card as on the whole list, alone on the screen. Its answers are the same light pills, a little taller and
+   two to a row, so a thumb finds them without looking. The way in and the ways out are underlined words. */
+.cu-start-quick { margin-top: 4px; }
+.cu-quick .cu-card { padding: 16px; }
+.cu-quick .cu-title { font-size: var(--fs-xl); }
+.cu-quick .cu-ask { font-size: var(--fs-md); }
+.cu-quick .cu-ask + .cu-main .chip { flex: 1 1 40%; min-height: calc(var(--tap) + 8px); }
+.cu-quick-row { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }
+.cu-keys { margin: 4px 0 0; font-size: var(--fs-xs); }
+@media (hover: none) { .cu-keys { display: none; } }
+
+/* ---- DRAFT (B195): the final yes, at the foot of the list of areas. Quiet words: sentences and one underlined word, no solid button. ---- */
+.cu-final { margin: 32px auto 0; padding-top: 20px; border-top: 1px solid var(--frame-sage); max-width: 620px; }   /* as wide as the list of areas above it on a wide screen (sizes.css) */
+.cu-final-note { scroll-margin-bottom: 96px; }
+.cu-final h2 { margin: 0; font-family: var(--serif); font-weight: var(--fw-medium, 500); font-size: var(--fs-2xl); }
+.cu-final-count, .cu-final-what, .cu-final-again { margin: 8px 0 0; overflow-wrap: anywhere; }
+.cu-final-count { color: var(--ink-soft); font-size: var(--fs-xs); }
+.cu-final .quiet-line { margin: 12px 0 0; }
+.cu-final .cu-note { margin: 10px 0 0; }
+.cu-final-act { margin: 10px 0 0; }
+.cu-final-act .btn-text { min-height: 44px; padding: 10px 0; font-size: var(--fs-md, 1rem); }
+
+/* The sentences and notes that stand directly under the list of areas keep to the list's width on a wide screen
+   (sizes.css gives the list 620 and centers it); on a phone nothing changes. */
+.cu[data-view="areas"] > .quiet-line { margin-inline: max(4px, calc((100% - 620px) / 2 + 4px)); }
+.cu[data-view="areas"] > .cu-note { margin-inline: max(0px, calc((100% - 620px) / 2)); }
